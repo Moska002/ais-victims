@@ -1,17 +1,33 @@
 cmake_minimum_required(VERSION 3.0.2)
 project(ais-victims)
+add_compile_options(-std=c++17)
 
 find_package(catkin REQUIRED COMPONENTS
+  roscpp
   std_msgs
+  geometry_msgs
+  obstacles_msgs
   message_generation
 )
 
-catkin_package()
+include_directories(
+  ${catkin_INCLUDE_DIRS}
+)
+
+add_executable(roadmap src/roadmap.cpp)
+target_link_libraries(roadmap ${catkin_LIBRARIES})
+
+catkin_package(
+  CATKIN_DEPENDS roscpp std_msgs geometry_msgs obstacles_msgs
+)
 
 install(DIRECTORY launch/
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/launch
   PATTERN ".svn" EXCLUDE)
 
+install(TARGETS roadmap
+  RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
+)
 
 ## Compile as C++11, supported in ROS Kinetic and newer
 # add_compile_options(-std=c++11)
