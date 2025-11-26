@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <launch>
 
-  <!-- input Parameters -->
+  <!-- Input Parameters -->
   <arg name="use_gui" default="true" />
   <arg name="use_rviz" default="true" />
   <arg name="victims_activated" default="true" />
@@ -54,24 +54,22 @@
       <arg name="robot_id" default="$(arg robot_id)" />
     </include>
 
-    <!--spawn
-    the limo robot-->
+    <!-- Spawn the limo robot-->
     <node name="spawn_model" pkg="gazebo_ros" type="spawn_model"
       args="-urdf -param robot_description -model limo$(arg robot_id) -x $(arg x_pos) -y $(arg y_pos) -z 1. -Y $(arg yaw_pos)" />
 
-       <!-- TF & joints -->
+    <!-- TF & joints -->
     <node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher" >
       <param name="rate" value="100" />
     </node>
-    <!--static    TF -->
+
+    <!-- Static TF -->
     <node pkg="tf2_ros" type="static_transform_publisher" name="map_to_limo$(arg robot_id)_odom"
       args="0 0 0 0 0 0 map limo$(arg robot_id)/odom" />
       
-          <group if="$(arg start_controller)">
-  <node pkg="loco_planning" type="controller.py" name="controller" output="screen"  args="--robot_id  $(arg robot_id)  --debug $(arg debug)"/>
-</group>
-  
-      
+    <group if="$(arg start_controller)">
+      <node pkg="loco_planning" type="controller.py" name="controller" output="screen"  args="--robot_id  $(arg robot_id)  --debug $(arg debug)"/>
+    </group>
   </group>
 
   <group ns="limo1">
@@ -82,58 +80,25 @@
       <arg name="robot_id" default="$(arg robot_id)" />
     </include>
 
-    <!--spawn
-    the limo robot-->
+    <!-- Spawn the limo robot-->
     <node name="spawn_model" pkg="gazebo_ros" type="spawn_model"
-      args="-urdf -param robot_description -model limo$(arg robot_id) -x $(arg x_pos1) -y $(arg y_pos1) -z 1. -Y $(arg yaw_pos1)" />
+      args="-urdf -param robot_description -model limo$(arg robot_id) -x $(arg x_pos) -y $(arg y_pos) -z 1. -Y $(arg yaw_pos)" />
 
     <!-- TF & joints -->
     <node pkg="robot_state_publisher" type="robot_state_publisher" name="robot_state_publisher" >
-    <param name="rate" value="100" />
+      <param name="rate" value="100" />
     </node>
 
-    <!--static
-    TF -->
+    <!-- Static TF -->
     <node pkg="tf2_ros" type="static_transform_publisher" name="map_to_limo$(arg robot_id)_odom"
       args="0 0 0 0 0 0 map limo$(arg robot_id)/odom" />
       
-      
     <group if="$(arg start_controller)">
-  <node pkg="loco_planning" type="controller.py" name="controller" output="screen"  args="--robot_id  $(arg robot_id)  --debug $(arg debug)"/>
-</group>
-  
-      
+      <node pkg="loco_planning" type="controller.py" name="controller" output="screen"  args="--robot_id  $(arg robot_id)  --debug $(arg debug)"/>
+    </group>
   </group>
 
   <!-- RViz (optional) -->
   <node pkg="rviz" type="rviz" name="rviz" if="$(arg use_rviz)" args="-d $(find loco_planning)/rviz/conf_multiple.rviz" />
-
-  <!--turtlebot-->
-
-  <!-- AMCL Localization -->
-  <!--node
-  pkg="amcl" type="amcl" name="amcl" output="screen"/-->
-
-  <!-- this publishes in ground_truth topic the TF  from odom to base_link -->
-  <!--node
-  pkg="map_pkg" type="ground_truth_odom.py" name="ground_truth_odom" output="screen">
-    <param name="robot_name" value="$(arg shelfino_name)" />
- </node-->
-
-  <!--this
-  emulates perfect no drift condition matching odom (that usually drifts) with map -->
-  <!--node
-  pkg="tf" type="static_transform_publisher" name="map_to_odom_static_broadcaster"
-      args="0 0 0 0 0 0 map odom 100" /-->
-
-  <!-- Move Base -->
-  <!--   <include file="$(find turtlebot3_navigation)/launch/move_base.launch" /> -->
-  <!--     <group ns="move_base"> -->
-  <!--        --><!-- Lower update and publish
-  rates to reduce CPU load -->
-  <!--      <rosparam param="local_costmap/update_frequency">5.0</rosparam> -->
-  <!--     <rosparam param="global_costmap/update_frequency">1.0</rosparam> -->
-  <!--     </group> -->
-
 
 </launch>
