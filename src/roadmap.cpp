@@ -54,18 +54,18 @@ VictimsProblem::is_point_inside_borders(const clipper::PointD& point) const {
 
 bool
 VictimsProblem::is_point_inside_obstacles(const clipper::PointD& point) const {
-    bool ok = true;
+    bool inside = false;
     
     size_t i = 0;
-    while (i < obstacles.size() && ok) {
+    while (i < obstacles.size() && !inside) {
         if (clipper::PointInPolygon(point, obstacles.at(i)) == clipper::PointInPolygonResult::IsInside){
-            ok = false;
+            inside = true;
         }
 
         ++i;
     }
     
-    return ok;
+    return inside;
 }
 
 void
