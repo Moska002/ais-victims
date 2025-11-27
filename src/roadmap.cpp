@@ -117,6 +117,9 @@ int main(int argc, char* argv[])
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
     draw::drawPolygons(problem.obstacles, img, cv::Scalar(0, 255, 0));
     draw::drawPolygons(problem.borders, img, cv::Scalar(255, 255, 255));
+
+    draw::drawPoint(problem.borders[0][0], img, cv::Scalar(0, 0, 255));
+
     cv::imshow("Field", img);
     cv::waitKey();
 
