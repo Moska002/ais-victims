@@ -1,27 +1,14 @@
 
-#include <ros/ros.h>
-
-#include <vector>
+#include <ais-victims/roadmap.hpp>
+#include <ais-victims/draw.hpp>
 
 #include <std_msgs/Int32.h> 
 #include <geometry_msgs/PoseArray.h>
 #include <geometry_msgs/Pose.h>
 #include <geometry_msgs/Polygon.h>
+#include <geometry_msgs/Point32.h>
 #include <obstacles_msgs/ObstacleArrayMsg.h>
 #include <obstacles_msgs/ObstacleMsg.h>
-
-class VictimsProblem {
-    public:
-        geometry_msgs::Pose exit_gate;
-        geometry_msgs::Polygon borders;
-        std::vector<obstacles_msgs::ObstacleMsg> obstacles;
-        std::vector<obstacles_msgs::ObstacleMsg> victims;
-        int exit_timeout;
-
-        void initialize(ros::NodeHandle& nh);
-    private:
-        const ros::Duration TIMEOUT{10.0};
-};
 
 template <typename T>
 T get_from(const std::string& topic, ros::NodeHandle& nh, const ros::Duration& timeout)
@@ -33,14 +20,89 @@ T get_from(const std::string& topic, ros::NodeHandle& nh, const ros::Duration& t
     return *msg;
 }
 
-void VictimsProblem::initialize(ros::NodeHandle& nh) {
-    exit_gate = get_from<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
-    borders = get_from<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
-    obstacles = get_from<obstacles_msgs::ObstacleArrayMsg>("/obstacles", nh, TIMEOUT).obstacles;
-    victims = get_from<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
-    exit_timeout = get_from<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
+clipper::PathD
+polygon_to_clipper_path(const std::vector<geometry_msgs::Point32>& polygon) {
+    clipper::PathD clipper_polygon;
+
+    for (const auto& point : polygon) {
+        clipper_polygon.push_back({point.x, point.y});
+    }
+
+    return clipper_polygon;
 }
 
+clipper::PathD
+approximate_cylinder_to_path(double cx, double cy, double radius, int numSides)
+{
+    clipper::PathD path;
+    path.reserve(numSides);
+
+    for (int i = 0; i < numSides; ++i) {
+        double angle = 2.0 * M_PI * i / numSides;
+        double x = cx + radius * cos(angle);
+        double y = cy + radius * sin(angle);
+        path.push_back({x, y});
+    }
+
+    return path;
+}
+
+bool
+VictimsProblem::is_point_inside_borders(const clipper::PointD& point) const {
+    return clipper::PointInPolygon(point, borders[0]) == clipper::PointInPolygonResult::IsInside;
+}
+
+bool
+VictimsProblem::is_point_inside_obstacles(const clipper::PointD& point) const {
+    bool ok = true;
+    
+    size_t i = 0;
+    while (i < obstacles.size() && ok) {
+        if (clipper::PointInPolygon(point, obstacles.at(i)) == clipper::PointInPolygonResult::IsInside){
+            ok = false;
+        }
+
+        ++i;
+    }
+    
+    return ok;
+}
+
+void
+VictimsProblem::initialize(ros::NodeHandle& nh) {
+    exit_gate = get_from<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
+
+    auto borders_raw = get_from<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
+    borders.push_back( polygon_to_clipper_path(borders_raw.points) );
+    /*
+    borders = clipper::InflatePaths(borders, ROBOT_OFFSET, 
+        clipper::JoinType::Bevel, clipper::EndType::Polygon
+    );
+    */
+
+    auto obstacles_raw = get_from<obstacles_msgs::ObstacleArrayMsg>("/obstacles", nh, TIMEOUT).obstacles;
+    for (const obstacles_msgs::ObstacleMsg& o : obstacles_raw) {
+        if (o.radius == 0) {
+            obstacles.push_back(polygon_to_clipper_path(o.polygon.points));
+        } else {
+            geometry_msgs::Point32 center = o.polygon.points[0];
+            // obstacles.push_back(approximate_cylinder_to_path(center.x, center.y, o.radius, APPROX_SIDES));
+            obstacles.push_back(clipper::Ellipse(
+                clipper::PointD{center.x, center.y}, o.radius, o.radius
+            ));
+        }
+    }
+    /*
+    obstacles = clipper::InflatePaths(obstacles, ROBOT_OFFSET, 
+        clipper::JoinType::Bevel, clipper::EndType::Polygon
+    );
+    */
+
+    victims = get_from<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
+
+    exit_timeout = get_from<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
+
+}
 
 int main(int argc, char* argv[])
 {
@@ -52,6 +114,13 @@ int main(int argc, char* argv[])
 
     ROS_INFO("%d", problem.exit_timeout);
 
-    // Don't exit the program.
+    cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
+    draw::drawPolygons(problem.obstacles, img, cv::Scalar(0, 255, 0));
+    draw::drawPolygons(problem.borders, img, cv::Scalar(255, 255, 255));
+    cv::imshow("Field", img);
+    cv::waitKey();
+
+    ROS_INFO("%d", problem.exit_timeout);
+
     ros::spin();
 }

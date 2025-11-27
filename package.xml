@@ -57,6 +57,7 @@
   <depend>geometry_msgs</depend>
   <depend>obstacles_msgs</depend>
   <depend>message_generation</depend>
+  <depend>opencv4</depend>
    
   <depend>loco_planning</depend>
 

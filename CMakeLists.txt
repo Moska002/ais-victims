@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.0.2)
 project(ais-victims)
 add_compile_options(-std=c++17)
 
+find_package(OpenCV REQUIRED)
 find_package(catkin REQUIRED COMPONENTS
   roscpp
   std_msgs
@@ -13,10 +14,14 @@ find_package(catkin REQUIRED COMPONENTS
 include_directories(
   include
   ${catkin_INCLUDE_DIRS}
+  ${OpenCV_INCLUDE_DIRS}
 )
 
-add_executable(roadmap src/roadmap.cpp)
-target_link_libraries(roadmap ${catkin_LIBRARIES})
+add_executable(roadmap src/roadmap.cpp src/draw.cpp)
+target_link_libraries(roadmap
+  ${catkin_LIBRARIES}   # for ROS
+  ${OpenCV_LIBS}         # link OpenCV
+)
 
 catkin_package(
   CATKIN_DEPENDS roscpp std_msgs geometry_msgs obstacles_msgs
