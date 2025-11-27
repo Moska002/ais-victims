@@ -86,9 +86,8 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
             obstacles.push_back(polygon_to_clipper_path(o.polygon.points));
         } else {
             geometry_msgs::Point32 center = o.polygon.points[0];
-            // obstacles.push_back(approximate_cylinder_to_path(center.x, center.y, o.radius, APPROX_SIDES));
             obstacles.push_back(clipper::Ellipse(
-                clipper::PointD{center.x, center.y}, o.radius, o.radius
+                clipper::PointD{center.x, center.y}, o.radius, o.radius, APPROX_SIDES
             ));
         }
     }
