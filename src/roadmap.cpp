@@ -74,11 +74,11 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
 
     auto borders_raw = get_from<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
     borders.push_back( polygon_to_clipper_path(borders_raw.points) );
-    /*
+    
     borders = clipper::InflatePaths(borders, ROBOT_OFFSET, 
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     );
-    */
+    
 
     auto obstacles_raw = get_from<obstacles_msgs::ObstacleArrayMsg>("/obstacles", nh, TIMEOUT).obstacles;
     for (const obstacles_msgs::ObstacleMsg& o : obstacles_raw) {

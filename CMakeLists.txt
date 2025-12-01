@@ -11,6 +11,14 @@ find_package(catkin REQUIRED COMPONENTS
   message_generation
 )
 
+add_library(clipper2 STATIC
+    external/Clipper2/CPP/Clipper2Lib/src/clipper.engine.cpp
+    external/Clipper2/CPP/Clipper2Lib/src/clipper.offset.cpp
+    external/Clipper2/CPP/Clipper2Lib/src/clipper.rectclip.cpp
+)
+
+target_include_directories(clipper2 PUBLIC external/clipper2)
+
 include_directories(
   include
   ${catkin_INCLUDE_DIRS}
@@ -18,9 +26,10 @@ include_directories(
 )
 
 add_executable(roadmap src/roadmap.cpp src/draw.cpp)
-target_link_libraries(roadmap
+target_link_libraries(roadmap PUBLIC
   ${catkin_LIBRARIES}   # for ROS
   ${OpenCV_LIBS}         # link OpenCV
+  PRIVATE clipper2
 )
 
 catkin_package(
