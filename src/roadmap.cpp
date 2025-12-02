@@ -2,6 +2,8 @@
 #include <ais-victims/roadmap.hpp>
 #include <ais-victims/draw.hpp>
 
+#include <ais-victims/dubins.hpp>
+
 #include <std_msgs/Int32.h> 
 #include <geometry_msgs/PoseArray.h>
 #include <geometry_msgs/Pose.h>
@@ -70,6 +72,7 @@ VictimsProblem::is_point_inside_obstacles(const clipper::PointD& point) const {
 
 void
 VictimsProblem::initialize(ros::NodeHandle& nh) {
+    //initial = get_from<geometry_msgs::PoseArray>("/initialposition", nh, TIMEOUT).poses[0];
     exit_gate = get_from<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
 
     auto borders_raw = get_from<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
@@ -114,10 +117,17 @@ int main(int argc, char* argv[])
     ROS_INFO("%d", problem.exit_timeout);
 
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
-    draw::drawPolygons(problem.obstacles, img, cv::Scalar(0, 255, 0));
-    draw::drawPolygons(problem.borders, img, cv::Scalar(255, 255, 255));
+    draw::drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
+    draw::drawPolylines(problem.borders, true, img, cv::Scalar(255, 255, 255));
 
     draw::drawPoint(problem.borders[0][0], img, cv::Scalar(0, 0, 255));
+
+    DubinsCurve dubins = dubins_shortest_path(
+        0, 0, 0, 
+        problem.exit_gate.position.x, problem.exit_gate.position.y, 0,
+        .05
+    );
+    draw::drawPolyline(dubins.dubins_to_path(64), false, img, cv::Scalar(255, 0, 0));
 
     cv::imshow("Field", img);
     cv::waitKey();

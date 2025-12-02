@@ -11,6 +11,7 @@ namespace draw {
 
     void drawPoint(const clipper::PointD& point, cv::Mat& img, const cv::Scalar& color);
     void drawPoints(const std::vector<clipper::PointD>& points, cv::Mat& img, const cv::Scalar& color);
-    void drawPolygon(const clipper::PathD& poly, cv::Mat& img, const cv::Scalar& color);
-    void drawPolygons(const clipper::PathsD& polys, cv::Mat& img, const cv::Scalar& color);
+
+    void drawPolyline(const clipper::PathD& line, bool closed, cv::Mat& img, const cv::Scalar& color);
+    void drawPolylines(const clipper::PathsD& lines, bool closed, cv::Mat& img, const cv::Scalar& color);
 }

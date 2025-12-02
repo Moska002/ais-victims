@@ -20,25 +20,25 @@ draw::drawPoints(const std::vector<clipper::PointD>& points, cv::Mat& img, const
 }
 
 void
-draw::drawPolygon(const clipper::PathD& poly, cv::Mat& img, const cv::Scalar& color) {
+draw::drawPolyline(const clipper::PathD& line, bool closed, cv::Mat& img, const cv::Scalar& color) {
     const int cx = img.cols / 2;
     const int cy = img.rows / 2;
 
     std::vector<cv::Point> pts;
-    for (const auto &p : poly) {
+    for (const auto &p : line) {
         // Convert polygon coordinates (math space) -> image space
         int x = int(cx + p.x * SCALE);
         int y = int(cy - p.y * SCALE); 
 
         pts.emplace_back(x, y);
     }
-    cv::polylines(img, pts, true, color, 2); // true = closed polygon
+    cv::polylines(img, pts, closed, color, 2); // true = closed polygon
 }
 
 void
-draw::drawPolygons(const clipper::PathsD& polys, cv::Mat& img, const cv::Scalar& color) {
+draw::drawPolylines(const clipper::PathsD& lines, bool closed, cv::Mat& img, const cv::Scalar& color) {
 
-    for (const auto &poly : polys) {
-        drawPolygon(poly, img, color);
+    for (const auto &line : lines) {
+        drawPolyline(line, closed, img, color);
     }
 }
