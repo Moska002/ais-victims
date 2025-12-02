@@ -82,7 +82,6 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     );
     
-
     auto obstacles_raw = get_from<obstacles_msgs::ObstacleArrayMsg>("/obstacles", nh, TIMEOUT).obstacles;
     for (const obstacles_msgs::ObstacleMsg& o : obstacles_raw) {
         if (o.radius == 0) {
@@ -94,13 +93,16 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
             ));
         }
     }
-    /*
+    
     obstacles = clipper::InflatePaths(obstacles, ROBOT_OFFSET, 
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     );
-    */
 
-    victims = get_from<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
+    auto victims_raw = get_from<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
+    for (const obstacles_msgs::ObstacleMsg& victim : victims_raw) {
+        geometry_msgs::Point32 center = victim.polygon.points[0];
+        victims.push_back({center.x, center.y, victim.radius});
+    }
 
     exit_timeout = get_from<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
 
@@ -108,7 +110,7 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
 
 int main(int argc, char* argv[])
 {
-    ros::init(argc, argv, "vision_node");
+    ros::init(argc, argv, "roadmap_node");
     ros::NodeHandle nh;
 
     VictimsProblem problem;
@@ -120,7 +122,12 @@ int main(int argc, char* argv[])
     draw::drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
     draw::drawPolylines(problem.borders, true, img, cv::Scalar(255, 255, 255));
 
-    draw::drawPoint(problem.borders[0][0], img, cv::Scalar(0, 0, 255));
+    for (const auto& victim : problem.victims) {
+        draw::drawPoint(
+            clipper::PointD{victim.x, victim.y}, 
+            img, cv::Scalar(255, 0, 0)
+        );
+    }
 
     dubins::DubinsCurve dubins = dubins::dubins_shortest_path(
         {0, 0, 0}, 

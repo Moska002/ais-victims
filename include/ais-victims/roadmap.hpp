@@ -3,22 +3,25 @@
 #include <ros/ros.h>
 
 #include <opencv2/opencv.hpp>
-// #define CLIPPER2_HEADER_ONLY
 #include <clipper2/clipper.h>
 
 #include <vector>
 
 #include <geometry_msgs/Pose.h>
-#include <obstacles_msgs/ObstacleMsg.h>
 
 namespace clipper = Clipper2Lib;
+
+struct Victim {
+    double x, y;
+    int value;
+};
 
 class VictimsProblem {
     public:
         geometry_msgs::Pose exit_gate;
         clipper::PathsD borders;
         clipper::PathsD obstacles;
-        std::vector<obstacles_msgs::ObstacleMsg> victims;
+        std::vector<Victim> victims;
         int exit_timeout;
 
 
