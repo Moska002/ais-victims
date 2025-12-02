@@ -12,8 +12,24 @@
 #include <obstacles_msgs/ObstacleArrayMsg.h>
 #include <obstacles_msgs/ObstacleMsg.h>
 
+#include <tf2/LinearMath/Quaternion.h>
+#include <tf2/LinearMath/Matrix3x3.h>
+#include <tuple>
+
+using RollPitchYaw = std::tuple<double, double, double>;
+
+
+RollPitchYaw quaternion_to_RPY(const geometry_msgs::Quaternion& q) {
+    double roll, pitch, yaw;
+    tf2::Quaternion quat(q.x, q.y, q.z, q.w);
+    tf2::Matrix3x3(quat).getRPY(roll, pitch, yaw);
+
+    return std::make_tuple(roll, pitch, yaw);
+}
+
 template <typename T>
-T get_from(const std::string& topic, ros::NodeHandle& nh, const ros::Duration& timeout)
+T 
+get_from(const std::string& topic, ros::NodeHandle& nh, const ros::Duration& timeout)
 {
     auto msg = ros::topic::waitForMessage<T>(topic, nh, timeout);
     if (!msg) {
@@ -73,7 +89,7 @@ VictimsProblem::is_point_inside_obstacles(const clipper::PointD& point) const {
 void
 VictimsProblem::initialize(ros::NodeHandle& nh) {
     //initial = get_from<geometry_msgs::PoseArray>("/initialposition", nh, TIMEOUT).poses[0];
-    exit_gate = get_from<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
+    gate = get_from<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
 
     auto borders_raw = get_from<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
     borders.push_back( polygon_to_clipper_path(borders_raw.points) );
@@ -129,9 +145,17 @@ int main(int argc, char* argv[])
         );
     }
 
+    auto [gate_r, gate_p, gate_y] = quaternion_to_RPY(problem.gate.orientation);
+    
+    draw::drawArrow(
+        clipper::PointD{problem.gate.position.x, problem.gate.position.y},
+        gate_y, 
+        2, img, cv::Scalar(0, 255, 255)
+    );
+
     dubins::DubinsCurve dubins = dubins::dubins_shortest_path(
         {0, 0, 0}, 
-        {problem.exit_gate.position.x, problem.exit_gate.position.y, 0},
+        {problem.gate.position.x, problem.gate.position.y, gate_y},
         problem.ACK_TURNING_RADIUS
     );
     draw::drawPolyline(dubins.dubins_to_path(64), false, img, cv::Scalar(255, 0, 0));
