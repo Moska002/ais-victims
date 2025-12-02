@@ -159,6 +159,14 @@ int main(int argc, char* argv[])
         problem.ACK_TURNING_RADIUS
     );
     draw::drawPolyline(dubins.dubins_to_path(64), false, img, cv::Scalar(255, 0, 0));
+    
+    dubins::DubinsCurve d_obs = dubins::dubins_shortest_path_without_intersections(
+        {0, 0, 0}, 
+        {problem.gate.position.x, problem.gate.position.y, gate_y},
+        problem.ACK_TURNING_RADIUS,
+        problem.obstacles
+    );
+    draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
 
     cv::imshow("Field", img);
     cv::waitKey();

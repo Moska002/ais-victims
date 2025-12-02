@@ -1,5 +1,8 @@
 
 #include <ais-victims/dubins.hpp>
+#include <ais-victims/roadmap.hpp>
+
+#include <optional>
 
 std::tuple<double, double, double, double>
 dubins::scaleToStandard(
@@ -178,34 +181,61 @@ dubins::DubinsCurve::dubins_to_path(int pts_per_arc) const {
     return path;
 }
 
+bool
+dubins::is_dubins_touching(const DubinsCurve& curve, const clipper::PathsD polygons) {
+    clipper::ClipperD helper;
+    auto discretized_curve = curve.dubins_to_path(64);
+
+    helper.AddOpenSubject({discretized_curve});
+    helper.AddClip(polygons);
+
+    clipper::PathsD solution, open_solution;
+    helper.Execute(
+        clipper::ClipType::Intersection, clipper::FillRule::NonZero,
+        solution, open_solution
+    );
+
+    return !open_solution.empty();
+}
+
 dubins::DubinsCurve
 dubins::dubins_shortest_path(DubinsPoint start, DubinsPoint finish, double Kmax) {
+    return dubins_shortest_path_without_intersections(start, finish, Kmax, {});
+}
+
+dubins::DubinsCurve 
+dubins::dubins_shortest_path_without_intersections(
+    DubinsPoint start, DubinsPoint finish, double Kmax, 
+    const clipper::PathsD& obstacles
+) {
     auto [sc_th0, sc_thf, sc_Kmax, lambda_] = scaleToStandard(start, finish, Kmax);
 
+    std::optional<DubinsCurve> best_c;
     double bestL = 1e12;
-    bool found_one = false;
-    CurveTypes best_type;
-    double s1_best=0, s2_best=0, s3_best=0;
+    double currL;
+    double s1, s2, s3;
 
     for (const auto& type : all_curve_types){
-        double s1,s2,s3;
-        if (get_primitive(type)(sc_th0, sc_thf, sc_Kmax, s1,s2,s3)){
-            double Lcur = s1+s2+s3;
-            if (Lcur < bestL){
-                bestL = Lcur;
-                found_one = true;
-                best_type = type;
-                s1_best = s1; s2_best = s2; s3_best = s3;
+
+        if (get_primitive(type)(sc_th0, sc_thf, sc_Kmax, s1, s2, s3)){
+            currL = s1 + s2 + s3;
+
+            if (currL < bestL){
+                auto [s1_scal, s2_scal, s3_scal] = scaleFromStandard(lambda_, s1, s2, s3);
+                auto [k0, k1, k2] = get_k_values(type);
+                
+                k0 *= Kmax; k1 *= Kmax; k2 *= Kmax;
+                DubinsCurve current_c{start, s1_scal, s2_scal, s3_scal, k0, k1, k2};
+
+                if (!is_dubins_touching(current_c, obstacles)) {
+                    bestL = currL;
+                    best_c = current_c;
+                }
             }
         }
+
     }
 
-    auto [s1, s2, s3] = scaleFromStandard(lambda_, s1_best, s2_best, s3_best);
-
-    auto [k0, k1, k2] = get_k_values(best_type);
-    k0 *= Kmax;
-    k1 *= Kmax;
-    k2 *= Kmax;
-
-    return DubinsCurve(start, s1, s2, s3, k0, k1, k2);
+    // TODO Empty value
+    return *best_c;
 }
