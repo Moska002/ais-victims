@@ -25,8 +25,11 @@ class VictimsProblem {
         void initialize(ros::NodeHandle& nh);
         bool is_point_inside_borders(const clipper::PointD& point) const;
         bool is_point_inside_obstacles(const clipper::PointD& point) const;
+        
+        // https://github.com/agilexrobotics/limo-doc/blob/master/Limo%20user%20manual(EN).md
+        const double ACK_TURNING_RADIUS{0.4}; 
+        const double ROBOT_OFFSET{0.35};
     private:
         const ros::Duration TIMEOUT{10.0};
-        const double ROBOT_OFFSET{5.0};
         const int APPROX_SIDES{64};
 };
