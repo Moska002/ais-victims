@@ -122,9 +122,9 @@ int main(int argc, char* argv[])
 
     draw::drawPoint(problem.borders[0][0], img, cv::Scalar(0, 0, 255));
 
-    DubinsCurve dubins = dubins_shortest_path(
-        0, 0, 0, 
-        problem.exit_gate.position.x, problem.exit_gate.position.y, 0,
+    dubins::DubinsCurve dubins = dubins::dubins_shortest_path(
+        {0, 0, 0}, 
+        {problem.exit_gate.position.x, problem.exit_gate.position.y, 0},
         problem.ACK_TURNING_RADIUS
     );
     draw::drawPolyline(dubins.dubins_to_path(64), false, img, cv::Scalar(255, 0, 0));

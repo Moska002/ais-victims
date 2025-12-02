@@ -25,7 +25,7 @@ include_directories(
   ${OpenCV_INCLUDE_DIRS}
 )
 
-add_executable(roadmap src/roadmap.cpp src/draw.cpp)
+add_executable(roadmap src/roadmap.cpp src/draw.cpp src/dubins.cpp)
 target_link_libraries(roadmap PUBLIC
   ${catkin_LIBRARIES}   # for ROS
   ${OpenCV_LIBS}         # link OpenCV
