@@ -125,7 +125,7 @@ int main(int argc, char* argv[])
     for (const auto& victim : problem.victims) {
         draw::drawPoint(
             clipper::PointD{victim.x, victim.y}, 
-            img, cv::Scalar(255, 0, 0)
+            img, cv::Scalar(0, 0, 255)
         );
     }
 
