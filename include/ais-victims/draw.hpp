@@ -9,6 +9,9 @@ namespace draw {
 
     const int SCALE = 20;
 
+    void drawArrow(const clipper::PointD& origin, double rotation, double lenght,
+        cv::Mat& img, const cv::Scalar& color);
+
     void drawPoint(const clipper::PointD& point, cv::Mat& img, const cv::Scalar& color);
     void drawPoints(const std::vector<clipper::PointD>& points, cv::Mat& img, const cv::Scalar& color);
 

@@ -1,5 +1,20 @@
 #include <ais-victims/draw.hpp>
 
+void
+draw::drawArrow(const clipper::PointD& origin, double rotation, double lenght, 
+    cv::Mat& img, const cv::Scalar& color
+) {
+    const int cx = img.cols / 2;
+    const int cy = img.rows / 2;  
+
+    int x = int(cx + origin.x * SCALE);
+    int y = int(cy - origin.y * SCALE); 
+    cv::Point start{x, y};
+    cv::Point end{int(x + cos(rotation) * lenght * SCALE), int(y - sin(rotation) * lenght * SCALE)};
+
+    cv::arrowedLine(img, start, end, color, 2);
+}
+
 void 
 draw::drawPoint(const clipper::PointD& point, cv::Mat& img, const cv::Scalar& color) {
     const int cx = img.cols / 2;
@@ -32,7 +47,7 @@ draw::drawPolyline(const clipper::PathD& line, bool closed, cv::Mat& img, const 
 
         pts.emplace_back(x, y);
     }
-    cv::polylines(img, pts, closed, color, 2); // true = closed polygon
+    cv::polylines(img, pts, closed, color, 2);
 }
 
 void
