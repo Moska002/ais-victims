@@ -24,12 +24,19 @@ draw::drawCircle(const clipper::PointD& point, double radius, cv::Mat& img, cons
     int y = int(cy - point.y * SCALE); 
     cv::Point p{x, y};
 
-    cv::circle(img, p, radius * SCALE, color, -1);
+    cv::circle(img, p, radius * SCALE, color);
 }
 
 void 
 draw::drawPoint(const clipper::PointD& point, cv::Mat& img, const cv::Scalar& color) {
-    drawCircle(point, 1, img, color);
+    const int cx = img.cols / 2;
+    const int cy = img.rows / 2;  
+
+    int x = int(cx + point.x * SCALE);
+    int y = int(cy - point.y * SCALE); 
+    cv::Point p{x, y};
+
+    cv::circle(img, p, 1, color, -1);
 }
 
 void 
