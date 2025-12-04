@@ -12,6 +12,8 @@ namespace draw {
     void drawArrow(const clipper::PointD& origin, double rotation, double lenght,
         cv::Mat& img, const cv::Scalar& color);
 
+    void drawCircle(const clipper::PointD& point, double radius, cv::Mat& img, const cv::Scalar& color);
+
     void drawPoint(const clipper::PointD& point, cv::Mat& img, const cv::Scalar& color);
     void drawPoints(const std::vector<clipper::PointD>& points, cv::Mat& img, const cv::Scalar& color);
 

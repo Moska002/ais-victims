@@ -15,8 +15,8 @@ draw::drawArrow(const clipper::PointD& origin, double rotation, double lenght,
     cv::arrowedLine(img, start, end, color, 2);
 }
 
-void 
-draw::drawPoint(const clipper::PointD& point, cv::Mat& img, const cv::Scalar& color) {
+void
+draw::drawCircle(const clipper::PointD& point, double radius, cv::Mat& img, const cv::Scalar& color){
     const int cx = img.cols / 2;
     const int cy = img.rows / 2;  
 
@@ -24,7 +24,12 @@ draw::drawPoint(const clipper::PointD& point, cv::Mat& img, const cv::Scalar& co
     int y = int(cy - point.y * SCALE); 
     cv::Point p{x, y};
 
-    cv::circle(img, p, 1, color, -1);
+    cv::circle(img, p, radius, color, -1);
+}
+
+void 
+draw::drawPoint(const clipper::PointD& point, cv::Mat& img, const cv::Scalar& color) {
+    drawCircle(point, 1, img, color);
 }
 
 void 
