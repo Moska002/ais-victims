@@ -31,6 +31,7 @@ class VictimsProblem {
         
         // https://github.com/agilexrobotics/limo-doc/blob/master/Limo%20user%20manual(EN).md
         const double ACK_TURNING_RADIUS{0.4}; 
+        const double MAX_TRAJECTORY_CURVE = 1 / ACK_TURNING_RADIUS;
         const double ROBOT_OFFSET{0.35};
     private:
         const ros::Duration TIMEOUT{10.0};

@@ -130,6 +130,8 @@ int main(int argc, char* argv[])
     ros::NodeHandle nh;
 
     VictimsProblem problem;
+
+    ros::Duration(1.0).sleep();
     problem.initialize(nh);
 
     ROS_INFO("%d", problem.exit_timeout);
@@ -156,17 +158,19 @@ int main(int argc, char* argv[])
     dubins::DubinsCurve dubins = dubins::dubins_shortest_path(
         {0, 0, 0}, 
         {problem.gate.position.x, problem.gate.position.y, gate_y},
-        problem.ACK_TURNING_RADIUS
+        problem.MAX_TRAJECTORY_CURVE
     );
     draw::drawPolyline(dubins.dubins_to_path(64), false, img, cv::Scalar(255, 0, 0));
     
     dubins::DubinsCurve d_obs = dubins::dubins_shortest_path_without_intersections(
         {0, 0, 0}, 
         {problem.gate.position.x, problem.gate.position.y, gate_y},
-        problem.ACK_TURNING_RADIUS,
+        problem.MAX_TRAJECTORY_CURVE,
         problem.obstacles
     );
     draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
+
+    draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
 
     cv::imshow("Field", img);
     cv::waitKey();
