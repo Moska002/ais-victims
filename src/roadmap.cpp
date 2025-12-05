@@ -70,11 +70,11 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     gate = get_from<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
 
     auto borders_raw = get_from<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
-    borders.push_back( polygon_to_clipper_path(borders_raw.points) );
+    borders = polygon_to_clipper_path(borders_raw.points);
     
-    borders = clipper::InflatePaths(borders, ROBOT_OFFSET, 
+    borders = clipper::InflatePaths({borders}, ROBOT_OFFSET, 
         clipper::JoinType::Bevel, clipper::EndType::Polygon
-    );
+    )[0];
     
     auto obstacles_raw = get_from<obstacles_msgs::ObstacleArrayMsg>("/obstacles", nh, TIMEOUT).obstacles;
     for (const obstacles_msgs::ObstacleMsg& o : obstacles_raw) {
@@ -116,7 +116,7 @@ int main(int argc, char* argv[])
 
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
     draw::drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
-    draw::drawPolylines(problem.borders, true, img, cv::Scalar(255, 255, 255));
+    draw::drawPolyline(problem.borders, true, img, cv::Scalar(255, 255, 255));
 
     for (const auto& victim : problem.victims) {
         draw::drawPoint(
@@ -144,7 +144,7 @@ int main(int argc, char* argv[])
         {0, 0, 0}, 
         {problem.gate.position.x, problem.gate.position.y, gate_y},
         problem.MAX_TRAJECTORY_CURVE,
-        problem.obstacles
+        problem.borders, problem.obstacles
     );
     draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
 

@@ -19,7 +19,7 @@ struct Victim {
 class VictimsProblem {
     public:
         geometry_msgs::Pose gate;
-        clipper::PathsD borders;
+        clipper::PathD borders;
         clipper::PathsD obstacles;
         std::vector<Victim> victims;
         int exit_timeout;
