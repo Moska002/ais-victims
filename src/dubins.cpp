@@ -189,13 +189,13 @@ dubins::is_dubins_touching(const DubinsCurve& curve, const clipper::PathsD& poly
 
 dubins::DubinsCurve
 dubins::dubins_shortest_path(DubinsPoint start, DubinsPoint finish, double Kmax) {
-    return dubins_shortest_path_without_intersections(start, finish, Kmax, {});
+    return dubins_shortest_path_without_intersections(start, finish, Kmax, {}, {});
 }
 
 dubins::DubinsCurve 
 dubins::dubins_shortest_path_without_intersections(
     DubinsPoint start, DubinsPoint finish, double Kmax, 
-    const clipper::PathsD& obstacles
+    const clipper::PathD& boundaries, const clipper::PathsD& obstacles
 ) {
     auto [sc_th0, sc_thf, sc_Kmax, lambda_] = scaleToStandard(start, finish, Kmax);
 
@@ -216,7 +216,7 @@ dubins::dubins_shortest_path_without_intersections(
                 k0 *= Kmax; k1 *= Kmax; k2 *= Kmax;
                 DubinsCurve current_c{start, s1_scal, s2_scal, s3_scal, k0, k1, k2};
 
-                if (!is_dubins_touching(current_c, obstacles)) {
+                if (!collisions::is_path_viable(current_c.dubins_to_path(64), boundaries, obstacles)) {
                     bestL = currL;
                     best_c = current_c;
                 }
