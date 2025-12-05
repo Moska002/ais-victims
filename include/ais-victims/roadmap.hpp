@@ -24,10 +24,7 @@ class VictimsProblem {
         std::vector<Victim> victims;
         int exit_timeout;
 
-
         void initialize(ros::NodeHandle& nh);
-        bool is_point_inside_borders(const clipper::PointD& point) const;
-        bool is_point_inside_obstacles(const clipper::PointD& point) const;
         
         // https://github.com/agilexrobotics/limo-doc/blob/master/Limo%20user%20manual(EN).md
         const double ACK_TURNING_RADIUS{0.4}; 

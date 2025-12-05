@@ -1,8 +1,8 @@
 
 #include <ais-victims/roadmap.hpp>
 #include <ais-victims/draw.hpp>
-
 #include <ais-victims/dubins.hpp>
+#include <ais-victims/prm.hpp>
 
 #include <std_msgs/Int32.h> 
 #include <geometry_msgs/PoseArray.h>
@@ -17,7 +17,6 @@
 #include <tuple>
 
 using RollPitchYaw = std::tuple<double, double, double>;
-
 
 RollPitchYaw quaternion_to_RPY(const geometry_msgs::Quaternion& q) {
     double roll, pitch, yaw;
@@ -63,27 +62,6 @@ approximate_cylinder_to_path(double cx, double cy, double radius, int numSides)
     }
 
     return path;
-}
-
-bool
-VictimsProblem::is_point_inside_borders(const clipper::PointD& point) const {
-    return clipper::PointInPolygon(point, borders[0]) == clipper::PointInPolygonResult::IsInside;
-}
-
-bool
-VictimsProblem::is_point_inside_obstacles(const clipper::PointD& point) const {
-    bool inside = false;
-    
-    size_t i = 0;
-    while (i < obstacles.size() && !inside) {
-        if (clipper::PointInPolygon(point, obstacles.at(i)) == clipper::PointInPolygonResult::IsInside){
-            inside = true;
-        }
-
-        ++i;
-    }
-    
-    return inside;
 }
 
 void

@@ -1,5 +1,6 @@
 
 #include <ais-victims/dubins.hpp>
+#include <ais-victims/utils.hpp>
 
 #include <optional>
 
@@ -181,20 +182,9 @@ dubins::DubinsCurve::dubins_to_path(int pts_per_arc) const {
 }
 
 bool
-dubins::is_dubins_touching(const DubinsCurve& curve, const clipper::PathsD polygons) {
-    clipper::ClipperD helper;
+dubins::is_dubins_touching(const DubinsCurve& curve, const clipper::PathsD& polygons) {
     auto discretized_curve = curve.dubins_to_path(64);
-
-    helper.AddOpenSubject({discretized_curve});
-    helper.AddClip(polygons);
-
-    clipper::PathsD solution, open_solution;
-    helper.Execute(
-        clipper::ClipType::Intersection, clipper::FillRule::NonZero,
-        solution, open_solution
-    );
-
-    return !open_solution.empty();
+    return collisions::is_path_touching(discretized_curve, polygons);
 }
 
 dubins::DubinsCurve
