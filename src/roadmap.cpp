@@ -106,12 +106,33 @@ int main(int argc, char* argv[])
 {
     ros::init(argc, argv, "roadmap_node");
     ros::NodeHandle nh;
-
+    ROS_INFO("--- START ---");
     VictimsProblem problem;
+    PRM roadmap(500,10, euclidean_distance);
 
-    ros::Duration(1.0).sleep();
     problem.initialize(nh);
+    roadmap.create(problem.borders, problem.obstacles);
+    ROS_INFO("--- PRM NODE COORDINATES ---");
+        // 1. Get the vector of Vertex objects
+        const std::vector<Vertex>& nodes = roadmap.get_nodes();
 
+        ROS_INFO("Generated PRM with %zu nodes.", nodes.size());
+
+        // 2. Loop through each node and print its coordinates
+        size_t index = 0;
+        for (const auto& v : nodes) {
+            // ROS_INFO prints the message to the console/log
+            ROS_INFO("Node %zu: (x=%.2f, y=%.2f)", index++, v.coord.x, v.coord.y);
+            
+            // Optional: Only print the first few nodes to avoid console spam
+            if (index > 10) { 
+                ROS_INFO("... (showing only first 10 nodes)");
+                break;
+            }
+    }
+    ROS_INFO("------------------------------");
+    
+    ros::Duration(1.0).sleep();
     ROS_INFO("%d", problem.exit_timeout);
 
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
@@ -125,6 +146,37 @@ int main(int argc, char* argv[])
         );
     }
 
+    for (const auto& v : roadmap.get_nodes()) {
+         draw::drawPoint(v.coord, img, cv::Scalar(255, 0, 0)); 
+    }
+
+    using CanonicalEdge = std::tuple<double, double, double, double>;
+    std::set<CanonicalEdge> drawn_edges;
+    
+    for (const auto& v : roadmap.get_nodes()) {
+        draw::drawPoint(v.coord, img, cv::Scalar(255, 0, 0)); 
+
+        for (const auto& neighbor_ptr : v.get_neighbors()) { 
+            clipper::PointD q_coord = neighbor_ptr->coord;
+            
+            clipper::PointD p1, p2;
+            if (v.coord.x < q_coord.x || (v.coord.x == q_coord.x && v.coord.y < q_coord.y)) {
+                p1 = v.coord;
+                p2 = q_coord;
+            } else {
+                p1 = q_coord;
+                p2 = v.coord;
+            }
+
+            CanonicalEdge current_edge = {p1.x, p1.y, p2.x, p2.y};
+
+            if (drawn_edges.find(current_edge) == drawn_edges.end()) {
+                clipper::PathD edge_path = make_segment(v.coord, q_coord);
+                draw::drawPolyline(edge_path, false, img, cv::Scalar(0, 0, 255)); 
+                drawn_edges.insert(current_edge);
+            }
+        }
+    }
     auto [gate_r, gate_p, gate_y] = quaternion_to_RPY(problem.gate.orientation);
     
     draw::drawArrow(
