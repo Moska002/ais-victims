@@ -72,7 +72,7 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     auto borders_raw = get_from<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
     borders = polygon_to_clipper_path(borders_raw.points);
     
-    borders = clipper::InflatePaths({borders}, ROBOT_OFFSET, 
+    borders = clipper::InflatePaths({borders}, -ROBOT_OFFSET, 
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     )[0];
     
