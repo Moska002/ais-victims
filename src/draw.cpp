@@ -1,5 +1,42 @@
 #include <ais-victims/draw.hpp>
 
+void 
+draw::drawPRM(const PRM& prm, cv::Mat& img,
+    const cv::Scalar& point_color, const cv::Scalar& edge_color
+) {
+    using CanonicalEdge = std::tuple<double, double, double, double>;
+    std::set<CanonicalEdge> drawn_edges;
+
+    for (const auto& v : roadmap.get_nodes()) {
+        draw::drawPoint(v.coord, img, point_color); 
+    }
+    
+    for (const auto& v : roadmap.get_nodes()) {
+        draw::drawPoint(v.coord, img, edge_color); 
+
+        for (const auto& neighbor_ptr : v.get_neighbors()) { 
+            clipper::PointD q_coord = neighbor_ptr->coord;
+            
+            clipper::PointD p1, p2;
+            if (v.coord.x < q_coord.x || (v.coord.x == q_coord.x && v.coord.y < q_coord.y)) {
+                p1 = v.coord;
+                p2 = q_coord;
+            } else {
+                p1 = q_coord;
+                p2 = v.coord;
+            }
+
+            CanonicalEdge current_edge = {p1.x, p1.y, p2.x, p2.y};
+
+            if (drawn_edges.find(current_edge) == drawn_edges.end()) {
+                clipper::PathD edge_path = make_segment(v.coord, q_coord);
+                draw::drawPolyline(edge_path, false, img, cv::Scalar(0, 0, 255)); 
+                drawn_edges.insert(current_edge);
+            }
+        }
+    }
+}
+
 void
 draw::drawArrow(const clipper::PointD& origin, double rotation, double lenght, 
     cv::Mat& img, const cv::Scalar& color
