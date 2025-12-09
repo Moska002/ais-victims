@@ -7,21 +7,19 @@ namespace clipper = Clipper2Lib;
 namespace collisions {
 
 inline bool
-is_point_inside_polygon(const clipper::PointD& point, const clipper::PathD polygon) {
+is_point_inside_polygon(const clipper::PointD& point, const clipper::PathD& polygon) {
     return clipper::PointInPolygon(point, polygon) == clipper::PointInPolygonResult::IsInside;
 }
 
 inline bool
-is_point_inside_any_polygon(const clipper::PointD& point, const clipper::PathsD polygons) {
-    bool inside = false;
+is_point_inside_any_polygon(const clipper::PointD& point, const clipper::PathsD& polygons) {
     
-    size_t i = 0;
-    while (i < polygons.size() && !inside) {
-        inside = is_point_inside_polygon(point, polygons[i]);
-        ++i;
+    for (const auto& polygon : polygons) {
+        if (is_point_inside_polygon(point, polygon)) {
+            return true;
+        }
     }
-    
-    return inside;
+    return false;
 }
 
 inline bool
@@ -50,8 +48,11 @@ is_path_completely_inside(const clipper::PathD& curve,
     for (const auto& pt : curve) {
         auto res = clipper::PointInPolygon(pt, polygon);
 
-        if (res == clipper::PointInPolygonResult::IsOutside)
+        if (res == clipper::PointInPolygonResult::IsOutside || 
+            res == clipper::PointInPolygonResult::IsOn)
+        {
             return false;
+        }
     }
 
     return true;
