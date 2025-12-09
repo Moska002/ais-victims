@@ -7,12 +7,14 @@ draw::drawPRM(const PRM& prm, cv::Mat& img,
     using CanonicalEdge = std::tuple<double, double, double, double>;
     std::set<CanonicalEdge> drawn_edges;
 
-    for (const auto& v : roadmap.get_nodes()) {
+    /*
+    for (const auto& v : prm.get_nodes()) {
         draw::drawPoint(v.coord, img, point_color); 
     }
+    */
     
-    for (const auto& v : roadmap.get_nodes()) {
-        draw::drawPoint(v.coord, img, edge_color); 
+    for (const auto& v : prm.get_nodes()) {
+        draw::drawPoint(v.coord, img, point_color); 
 
         for (const auto& neighbor_ptr : v.get_neighbors()) { 
             clipper::PointD q_coord = neighbor_ptr->coord;
@@ -30,7 +32,7 @@ draw::drawPRM(const PRM& prm, cv::Mat& img,
 
             if (drawn_edges.find(current_edge) == drawn_edges.end()) {
                 clipper::PathD edge_path = make_segment(v.coord, q_coord);
-                draw::drawPolyline(edge_path, false, img, cv::Scalar(0, 0, 255)); 
+                draw::drawPolyline(edge_path, false, img, edge_color); 
                 drawn_edges.insert(current_edge);
             }
         }
