@@ -109,7 +109,9 @@ int main(int argc, char* argv[])
     ROS_INFO("--- START ---");
     VictimsProblem problem;
     PRM roadmap(500,10, euclidean_distance);
-
+    
+    ros::Duration(1.0).sleep();
+    
     problem.initialize(nh);
     roadmap.create(problem.borders, problem.obstacles);
     ROS_INFO("--- PRM NODE COORDINATES ---");
@@ -132,7 +134,6 @@ int main(int argc, char* argv[])
     }
     ROS_INFO("------------------------------");
     
-    ros::Duration(1.0).sleep();
     ROS_INFO("%d", problem.exit_timeout);
 
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
