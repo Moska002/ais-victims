@@ -216,7 +216,7 @@ dubins::dubins_shortest_path_without_intersections(
                 k0 *= Kmax; k1 *= Kmax; k2 *= Kmax;
                 DubinsCurve current_c{start, s1_scal, s2_scal, s3_scal, k0, k1, k2};
 
-                if (!collisions::is_path_viable(current_c.dubins_to_path(64), boundaries, obstacles)) {
+                if (collisions::is_path_viable(current_c.dubins_to_path(64), boundaries, obstacles)) {
                     bestL = currL;
                     best_c = current_c;
                 }
