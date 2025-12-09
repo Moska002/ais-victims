@@ -9,7 +9,7 @@ namespace draw {
 
     namespace clipper = Clipper2Lib;
 
-    const int SCALE = 20;
+    const int SCALE = 30;
 
     void drawPRM(const PRM& prm, cv::Mat& img,
         const cv::Scalar& point_color, const cv::Scalar& edge_color);
