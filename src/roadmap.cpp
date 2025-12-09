@@ -141,8 +141,8 @@ int main(int argc, char* argv[])
     draw::drawPolyline(problem.borders, true, img, cv::Scalar(255, 255, 255));
 
     for (const auto& victim : problem.victims) {
-        draw::drawPoint(
-            clipper::PointD{victim.x, victim.y}, 
+        draw::drawCircle(
+            clipper::PointD{victim.x, victim.y}, 0.25,
             img, cv::Scalar(0, 0, 255)
         );
     }
