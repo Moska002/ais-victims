@@ -16,6 +16,13 @@
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tuple>
 
+
+#include <OsiClpSolverInterface.hpp>
+#include <CbcModel.hpp>
+#include <CoinPackedMatrix.hpp>
+#include <CoinPackedVector.hpp>
+
+
 using RollPitchYaw = std::tuple<double, double, double>;
 
 RollPitchYaw quaternion_to_RPY(const geometry_msgs::Quaternion& q) {
@@ -95,15 +102,18 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     auto victims_raw = get_from<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
     for (const obstacles_msgs::ObstacleMsg& victim : victims_raw) {
         geometry_msgs::Point32 center = victim.polygon.points[0];
-        victims.push_back({center.x, center.y, victim.radius});
+        victims.push_back({{center.x, center.y}, victim.radius});
     }
 
     exit_timeout = get_from<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
 
 }
 
+
+
 int main(int argc, char* argv[])
 {
+
     ros::init(argc, argv, "roadmap_node");
     ros::NodeHandle nh;
     ROS_INFO("--- START ---");
@@ -112,8 +122,23 @@ int main(int argc, char* argv[])
     
     ros::Duration(1.0).sleep();
     
+
+
+    OsiClpSolverInterface solver;
+    solver.resolve();
+
     problem.initialize(nh);
-    roadmap.create(problem.borders, problem.obstacles);
+    
+    auto key_points = {
+        clipper::PointD{0, 0},
+        clipper::PointD{problem.gate.position.x, problem.gate.position.y}, 
+    };
+    
+    for (const auto& v : problem.victims) {
+        key_points.push_back(v.position);
+    }
+
+    roadmap.create(problem.borders, problem.obstacles, key_points);
     ROS_INFO("--- PRM NODE COORDINATES ---");
         // 1. Get the vector of Vertex objects
         const std::vector<Vertex>& nodes = roadmap.get_nodes();
@@ -133,10 +158,17 @@ int main(int argc, char* argv[])
             }
     }
     ROS_INFO("------------------------------");
-    
-    ROS_INFO("%d", problem.exit_timeout);
 
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
+    
+    for (const auto& kp : key_points) {
+    auto res = roadmap.dijkstra(
+        clipper::PointD{problem.victims[0].x, problem.victims[0].y}, 
+        {problem.gate.position.x, problem.gate.position.y}
+    );
+    draw::drawPolyline(res.path, false, img, cv::Scalar(0, 255, 255));
+    
+    ROS_INFO("%d", problem.exit_timeout);
     draw::drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
     draw::drawPolyline(problem.borders, true, img, cv::Scalar(255, 255, 255));
 
@@ -147,7 +179,7 @@ int main(int argc, char* argv[])
         );
     }
 
-    draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0), cv::Scalar(255, 0, 0));
+    // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0), cv::Scalar(255, 0, 0));
 
     auto [gate_r, gate_p, gate_y] = quaternion_to_RPY(problem.gate.orientation);
     
@@ -162,7 +194,7 @@ int main(int argc, char* argv[])
         {problem.gate.position.x, problem.gate.position.y, gate_y},
         problem.MAX_TRAJECTORY_CURVE
     );
-    draw::drawPolyline(dubins.dubins_to_path(64), false, img, cv::Scalar(255, 0, 0));
+    // draw::drawPolyline(dubins.dubins_to_path(64), false, img, cv::Scalar(255, 0, 0));
     
     dubins::DubinsCurve d_obs = dubins::dubins_shortest_path_without_intersections(
         {0, 0, 0}, 
@@ -170,7 +202,7 @@ int main(int argc, char* argv[])
         problem.MAX_TRAJECTORY_CURVE,
         problem.borders, problem.obstacles
     );
-    draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
+    //draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
 
     draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
 

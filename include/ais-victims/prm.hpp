@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ais-victims/roadmap.hpp>
+
 #include <clipper2/clipper.h>
 
 namespace clipper = Clipper2Lib;
@@ -34,7 +36,8 @@ public:
     //using DistanceFn = std::binary_function<Vertex, Vertex, double>;
     using DistanceFn = std::function<double(const clipper::PointD&, const clipper::PointD&)>;
     std::vector<Vertex> nodes;
-    void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles);
+    void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, const std::vector<clipper::PointD>& key_points);
+    PathWithCost dijkstra(const clipper::PointD& start, const clipper::PointD& goal);
 
     PRM(
         int _n, int _k, DistanceFn _distance

@@ -12,8 +12,13 @@
 namespace clipper = Clipper2Lib;
 
 struct Victim {
-    double x, y;
+    clipper::PointD position;
     int value;
+};
+
+struct PathWithCost {
+    clipper::PathD path;
+    double cost;
 };
 
 class VictimsProblem {
@@ -24,7 +29,11 @@ class VictimsProblem {
         std::vector<Victim> victims;
         int exit_timeout;
 
+        std::vector<std::vector<PathWithCost>> approx_graph;
+
         void initialize(ros::NodeHandle& nh);
+        void build_approx_graph();
+        void solve_approx_graph();
         
         // https://github.com/agilexrobotics/limo-doc/blob/master/Limo%20user%20manual(EN).md
         const double ACK_TURNING_RADIUS{0.4}; 
@@ -33,4 +42,6 @@ class VictimsProblem {
     private:
         const ros::Duration TIMEOUT{10.0};
         const int APPROX_SIDES{64};
+
+
 };
