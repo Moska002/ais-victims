@@ -6,12 +6,6 @@ draw::drawPRM(const PRM& prm, cv::Mat& img,
 ) {
     using CanonicalEdge = std::tuple<double, double, double, double>;
     std::set<CanonicalEdge> drawn_edges;
-
-    /*
-    for (const auto& v : prm.get_nodes()) {
-        draw::drawPoint(v.coord, img, point_color); 
-    }
-    */
     
     for (const auto& v : prm.get_nodes()) {
         draw::drawPoint(v.coord, img, point_color); 

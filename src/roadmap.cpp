@@ -16,7 +16,6 @@
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tuple>
 
-
 #include <OsiClpSolverInterface.hpp>
 #include <CbcModel.hpp>
 #include <CoinPackedMatrix.hpp>
@@ -109,10 +108,27 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
 
 }
 
+void
+VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, const PRM& roadmap) {
+    approx_graph.resize( points.size() );
 
+    for (size_t i = 0; i < points.size(); ++i) {
+        approx_graph[i].resize( points.size() );
+    }
 
-int main(int argc, char* argv[])
-{
+    for (size_t i = 0; i < points.size(); ++i) {
+        for (size_t j = i; j < points.size(); ++j) {
+            if (i != j) {
+                auto [path, cost] = roadmap.dijkstra(points[i], points[j]);
+                approx_graph[i][j] = approx_graph[j][i] = {path, cost};
+            } else {
+                approx_graph[i][j] = {{}, 0};
+            }
+        }
+    }
+}
+
+int main(int argc, char* argv[]) {
 
     ros::init(argc, argv, "roadmap_node");
     ros::NodeHandle nh;
@@ -129,7 +145,7 @@ int main(int argc, char* argv[])
 
     problem.initialize(nh);
     
-    auto key_points = {
+    std::vector<clipper::PointD> key_points = {
         clipper::PointD{0, 0},
         clipper::PointD{problem.gate.position.x, problem.gate.position.y}, 
     };
@@ -139,42 +155,25 @@ int main(int argc, char* argv[])
     }
 
     roadmap.create(problem.borders, problem.obstacles, key_points);
-    ROS_INFO("--- PRM NODE COORDINATES ---");
-        // 1. Get the vector of Vertex objects
-        const std::vector<Vertex>& nodes = roadmap.get_nodes();
-
-        ROS_INFO("Generated PRM with %zu nodes.", nodes.size());
-
-        // 2. Loop through each node and print its coordinates
-        size_t index = 0;
-        for (const auto& v : nodes) {
-            // ROS_INFO prints the message to the console/log
-            ROS_INFO("Node %zu: (x=%.2f, y=%.2f)", index++, v.coord.x, v.coord.y);
-            
-            // Optional: Only print the first few nodes to avoid console spam
-            if (index > 10) { 
-                ROS_INFO("... (showing only first 10 nodes)");
-                break;
-            }
-    }
-    ROS_INFO("------------------------------");
+    problem.build_approx_graph(key_points, roadmap);
 
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
     
-    for (const auto& kp : key_points) {
-    auto res = roadmap.dijkstra(
-        clipper::PointD{problem.victims[0].x, problem.victims[0].y}, 
-        {problem.gate.position.x, problem.gate.position.y}
-    );
-    draw::drawPolyline(res.path, false, img, cv::Scalar(0, 255, 255));
-    
-    ROS_INFO("%d", problem.exit_timeout);
     draw::drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
     draw::drawPolyline(problem.borders, true, img, cv::Scalar(255, 255, 255));
 
+    const auto& map = problem.approx_graph;
+    for (size_t i = 0; i < key_points.size(); ++i) {
+        for (size_t j = i; j < key_points.size(); ++j) {
+            if (i != j) {
+                draw::drawPolyline(map[i][j].path, false, img, cv::Scalar(0, 255, 255));
+            } 
+        }
+    }
+
     for (const auto& victim : problem.victims) {
         draw::drawCircle(
-            clipper::PointD{victim.x, victim.y}, 0.25,
+            victim.position, 0.25,
             img, cv::Scalar(0, 0, 255)
         );
     }
@@ -204,7 +203,7 @@ int main(int argc, char* argv[])
     );
     //draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
 
-    draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
+    // draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
 
     cv::imshow("Field", img);
     cv::waitKey();

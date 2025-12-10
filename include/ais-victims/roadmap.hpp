@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ais-victims/prm.hpp>
+
 #include <ros/ros.h>
 
 #include <opencv2/opencv.hpp>
@@ -22,26 +24,25 @@ struct PathWithCost {
 };
 
 class VictimsProblem {
-    public:
-        geometry_msgs::Pose gate;
-        clipper::PathD borders;
-        clipper::PathsD obstacles;
-        std::vector<Victim> victims;
-        int exit_timeout;
+public:
+    geometry_msgs::Pose gate;
+    clipper::PathD borders;
+    clipper::PathsD obstacles;
+    std::vector<Victim> victims;
+    int exit_timeout;
 
-        std::vector<std::vector<PathWithCost>> approx_graph;
+    std::vector<std::vector<PathWithCost>> approx_graph;
 
-        void initialize(ros::NodeHandle& nh);
-        void build_approx_graph();
-        void solve_approx_graph();
-        
-        // https://github.com/agilexrobotics/limo-doc/blob/master/Limo%20user%20manual(EN).md
-        const double ACK_TURNING_RADIUS{0.4}; 
-        const double MAX_TRAJECTORY_CURVE = 1 / ACK_TURNING_RADIUS;
-        const double ROBOT_OFFSET{0.35};
-    private:
-        const ros::Duration TIMEOUT{10.0};
-        const int APPROX_SIDES{64};
-
+    void initialize(ros::NodeHandle& nh);
+    void build_approx_graph(const std::vector<clipper::PointD>& points, const PRM& roadmap);
+    void solve_approx_graph();
+    
+    // https://github.com/agilexrobotics/limo-doc/blob/master/Limo%20user%20manual(EN).md
+    const double ACK_TURNING_RADIUS{0.4}; 
+    const double MAX_TRAJECTORY_CURVE = 1 / ACK_TURNING_RADIUS;
+    const double ROBOT_OFFSET{0.35};
+private:
+    const ros::Duration TIMEOUT{10.0};
+    const int APPROX_SIDES{64};
 
 };

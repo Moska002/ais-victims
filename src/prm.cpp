@@ -1,8 +1,36 @@
 #include <ais-victims/prm.hpp>
 
 #include <random>
+#include <unordered_map>
 
 #include <ais-victims/utils.hpp>
+
+Vertex::Vertex(double x, double y) : coord({x, y}) {}
+
+Vertex::Vertex(clipper::PointD coord) : coord(coord) {}
+
+void
+Vertex::add_edge(Vertex& v) {
+    this->edges.push_back(&v); 
+    v.edges.push_back(this);
+}
+
+bool
+Vertex::is_connected_with(const Vertex& q) const {
+    // Iterate through all edges (pointers) to see if any point to q
+    for (const auto* neighbor_ptr : edges) {
+        // Compare the memory addresses of the neighbor and q
+        if (neighbor_ptr == &q) {
+            return true;
+        }
+    }
+    return false;
+}   
+
+void
+PRM::create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles) {
+    create(boundaries, obstacles, {});
+}
 
 void 
 PRM::create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, const std::vector<clipper::PointD>& key_points) {
@@ -34,18 +62,18 @@ PRM::create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, 
     }
 }
 
-PathWithCost
-PRM::dijkstra(const clipper::PointD& start, const clipper::PointD& goal) {
+std::tuple<clipper::PathD, double>
+PRM::dijkstra(const clipper::PointD& start, const clipper::PointD& goal) const {
     // Dijkstra's algorithm implementation
-    std::unordered_map<Vertex*, double> dist;
-    std::unordered_map<Vertex*, Vertex*> prev;
-    auto cmp = [&dist](Vertex* left, Vertex* right) { return dist[left] > dist[right]; };
-    std::priority_queue<Vertex*, std::vector<Vertex*>, decltype(cmp)> pq(cmp);
+    std::unordered_map<const Vertex*, double> dist;
+    std::unordered_map<const Vertex*, const Vertex*> prev;
+    auto cmp = [&dist](const Vertex* left, const Vertex* right) { return dist[left] > dist[right]; };
+    std::priority_queue<const Vertex*, std::vector<const Vertex*>, decltype(cmp)> pq(cmp);
 
-    Vertex* start_vertex = nullptr;
-    Vertex* goal_vertex = nullptr;
+    const Vertex* start_vertex = nullptr;
+    const Vertex* goal_vertex = nullptr;
 
-    for (auto& v : nodes) {
+    for (const auto& v : nodes) {
         if (v.coord.x == start.x && v.coord.y == start.y) {
             start_vertex = &v;
         }
@@ -64,12 +92,12 @@ PRM::dijkstra(const clipper::PointD& start, const clipper::PointD& goal) {
     pq.push(start_vertex);
 
     while (!pq.empty()) {
-        Vertex* u = pq.top();
+        const Vertex* u = pq.top();
         pq.pop();
 
         if (u == goal_vertex) break;
 
-        for (Vertex* neighbor : u->get_neighbors()) {
+        for (const Vertex* neighbor : u->get_neighbors()) {
             double alt = dist[u] + distance(u->coord, neighbor->coord);
             if (alt < dist[neighbor]) {
                 dist[neighbor] = alt;
@@ -82,17 +110,13 @@ PRM::dijkstra(const clipper::PointD& start, const clipper::PointD& goal) {
     // Reconstruct path
     clipper::PathD path;
     double total_cost = 0.0;
-    for (Vertex* at = goal_vertex; at != nullptr; at = prev[at]) {
+    for (const Vertex* at = goal_vertex; at != nullptr; at = prev[at]) {
         path.push_back(at->coord);
     }
     std::reverse(path.begin(), path.end());
     total_cost = dist[goal_vertex];
-    ROS_INFO("--- PATH/COST ---");
-    ROS_INFO("Path length: %zu", path.size());
-    ROS_INFO("Total cost: %f", total_cost);
 
     return {path, total_cost};
-    
 }
 
 double euclidean_distance(const clipper::PointD& a, const clipper::PointD& b) {
@@ -107,16 +131,6 @@ clipper::PathD make_segment(const clipper::PointD& a, const clipper::PointD& b) 
     p.push_back(b);
     return p;
 }
-
-void
-Vertex::add_edge(Vertex& v) {
-    this->edges.push_back(&v); 
-    v.edges.push_back(this);
-}
-
-Vertex::Vertex(double x, double y) : coord({x, y}) {}
-
-Vertex::Vertex(clipper::PointD coord) : coord(coord) {}
 
 void 
 PRM::add_node(Vertex v) {
@@ -158,9 +172,14 @@ PRM::sample_vertex(const clipper::PathD& boundaries, const clipper::PathsD& obst
     return Vertex{candidate};
 }
 
+Vertex&
+PRM::get_nearests(const Vertex& v, DistanceFn distance) {
+    return *( get_k_nearests(v, 1, distance)[0] );
+}
+
 //Find k nearest vertices to v
 std::vector<Vertex*>
-PRM::get_k_nearests(Vertex v, int k, DistanceFn distance) {
+PRM::get_k_nearests(const Vertex& v, int k, DistanceFn distance) {
     // Distance list to store pairs of (distance, vertex pointer)
     std::vector<std::pair<double, Vertex*>> dist_list;
 
