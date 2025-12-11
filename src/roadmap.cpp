@@ -21,6 +21,7 @@
 #include <CoinPackedMatrix.hpp>
 #include <CoinPackedVector.hpp>
 
+#include <casadi/casadi.hpp>
 
 using RollPitchYaw = std::tuple<double, double, double>;
 
@@ -128,6 +129,183 @@ VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, c
     }
 }
 
+void 
+VictimsProblem::solve_approx_graph() {
+    size_t N = approx_graph.size();
+
+    casadi::Opti opti = casadi::Opti();
+
+    casadi::MX X = opti.variable(N, N);
+    casadi::MX U = opti.variable(N);
+
+    // Binary constraint
+    for (size_t i = 0; i < N; ++i) {
+        for (size_t j = 0; j < N; ++j) {
+            opti.subject_to(X(i, j) >= 0);
+            opti.subject_to(X(i, j) <= 1);
+        }
+    }
+    
+
+    // Cost Function
+    casadi::MX obj = 0;
+    for (size_t i = 0; i < N; ++i) {
+        for (size_t j = 0; j < N; ++j) {
+            obj += victims[i].value * X(i, j);
+        }
+    }
+    opti.minimize(-obj);
+
+    // Constrain 1: Start from node 0, end in node (N - 1)
+    casadi::MX start_incoming = 0, start_outgoing = 0;
+    casadi::MX goal_incoming  = 0,  goal_outgoing  = 0;
+    for (int i = 0; i < N; ++i) {
+        start_incoming += X(i, 0);
+        start_outgoing += X(0, i);
+
+        goal_incoming  += X(N - 1, i);
+        goal_outgoing  += X(i, N - 1);
+    }
+    opti.subject_to({start_incoming == 0, start_outgoing == 1});
+    opti.subject_to({goal_incoming  == 1, goal_outgoing  == 0});
+
+    // Constrain 1bis: Self-loops
+    for (size_t i = 0; i < N; ++i) {
+        opti.subject_to(X(i, i) == 0);
+    }
+
+    // Constrain 2: Visit at least once, path connected
+    for (size_t k = 1; k < N - 1; ++k) {
+        casadi::MX sum_ik = 0;
+        casadi::MX sum_kj = 0;
+        for (size_t i = 0; i < N - 1; ++i) {
+            sum_ik += X(i, k);
+        }
+        for (size_t j = 1; j < N; ++j) {
+            sum_kj += X(k, j);
+        }
+
+        opti.subject_to(sum_ik == sum_kj);
+        opti.subject_to(sum_kj <= 1);
+    }
+    
+    // Constrain 3: Total budget limit
+    casadi::MX path_cost = 0;
+    for (size_t i = 0; i < N; ++i) {
+        for (size_t j = 0; j < N; ++j) {
+            path_cost += approx_graph[i][j].cost * X(i, j);
+        }
+    }
+    opti.subject_to(path_cost <= 1000); //TODO
+
+    // Constrain 4: Subtour elimination
+    opti.subject_to(U(0) == 1);
+    for (size_t i = 1; i < N; ++i) {
+        opti.subject_to(U(i) >= 2);
+        opti.subject_to(U(i) <= N);
+    }
+    for (size_t i = 1; i < N; ++i) {
+        for (size_t j = 1; j < N; ++j) {
+            if (i != j) {
+                opti.subject_to(U(i) - U(j) + N * X(i, j) <= N - 1);
+            }
+        }
+    }
+
+    //opti.solver("bonmin");
+    //casadi::OptiSol sol = opti.solve();
+}
+
+void 
+barbi() {
+/*  
+    OsiClpSolverInterface solver;
+    approx_graph;
+
+    // Variables
+    size_t N = victims.size() + 2;
+    size_t x_size = N * N;
+    size_t u_size = N;
+
+    // Variable Bounds 
+    std::vector<double> colLower(x_size + u_size, 0.0);
+    std::vector<double> colUpper(x_size + u_size, 1.0);
+
+    // X in [0, 1]
+    for (int i = 0; i < N; ++i) {
+        for (int j = 0; j < N; ++j) {
+            colLower[i * N + j] = 0.0;
+            colUpper[i * N + j] = 1.0;
+        }
+    }
+
+    // x_ii == 0
+    for (int i = 0; i < N; ++i) {
+        colUpper[i * N + j] = 0.0;
+    }
+
+    // Bounds fo U
+    // u[0] = 1, u[N-1] = N; for k in 1..N-2: 2 <= u[k] <= N-1
+    size_t offset = x_size; // U variables starts from x_size index
+    colLower[offset] = 1.0;
+    colUpper[offset] = 1.0;
+    for (int k = 1; k <= N - 2; ++k) {
+        colLower[offset + k] = 2.0;
+        colUpper[offset + k] = (double)(N - 1);
+    }
+    colLower[offset + (N - 1)] = (double)N;
+    colUpper[offset + (N - 1)] = (double)N;
+    
+    // Objective
+    std::vector<double> obj(x_size + u_size, 0.0);
+
+    // X: sum(s_i * x_ij)
+    for (int i = 1; i < x_size; ++i) {
+        for (int j = 1; j < x_size; ++j) {
+            int idx = i * x_size + j;
+            obj[idx] = victims[i];
+        }
+    }
+
+    // U: Nothing
+
+    // Constraints
+    int numRows = 2;
+    std::vector<double> rowLower(numRows, -INF);
+    std::vector<double> rowUpper(numRows, +INF);
+
+    // X - Constraint 1: Start from node 0 and end on node (obj_size - 1) 
+
+    CoinPackedMatrix matrix(false, 0, 0);
+    matrix.setDimensions(0, K);
+
+    // Build the column vectors for each variable X[i][j]
+    for (int i = 0; i < obj_size; ++i) {
+        for (int j = 0; j < obj_size; ++j) {
+
+            int idx = i * obj_size + j;
+
+            CoinPackedVector col;
+
+            // Start constraint: row 0 includes all X[0][j]
+            if (i == 0) {
+                col.insert(0, 1.0);
+            }
+
+            // End constraint: row 1 includes all X[i][N-1]
+            if (j == obj_size - 1) {
+                col.insert(1, 1.0);
+            }
+
+            matrix.appendCol(col);
+        }
+    }
+
+    CbcModel model(solver);
+    model.solve();
+*/
+}
+
 int main(int argc, char* argv[]) {
 
     ros::init(argc, argv, "roadmap_node");
@@ -156,6 +334,7 @@ int main(int argc, char* argv[]) {
 
     roadmap.create(problem.borders, problem.obstacles, key_points);
     problem.build_approx_graph(key_points, roadmap);
+    problem.solve_approx_graph();
 
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
     
