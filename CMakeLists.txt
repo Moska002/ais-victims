@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.0.2)
 project(ais-victims)
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+set(CMAKE_INSTALL_RPATH "/usr/lib/x86_64-linux-gnu")
 add_compile_options(-std=c++17)
 
 find_package(catkin REQUIRED COMPONENTS
@@ -28,6 +30,20 @@ include_directories(
   ${catkin_INCLUDE_DIRS}
   ${OpenCV_INCLUDE_DIRS}
 )
+
+set(LIB_FULL_gfortran "/usr/lib/libgfortran.so" CACHE FILEPATH "")
+
+set(WITH_IPOPT ON CACHE BOOL "Enable IPOPT support")
+
+set(IPOPT_INCLUDE_DIRS "/usr/include/coin" CACHE PATH "")
+set(IPOPT_INCLUDE_DIR "/usr/include/coin" CACHE PATH "")
+set(IPOPT_LIBRARIES "/usr/lib/libipopt.so" CACHE STRING "")
+set(IPOPT_LIBRARY "/usr/lib/libipopt.so" CACHE STRING "")
+
+set(WITH_BONMIN ON CACHE BOOL "Enable BONMIN support")
+set(BONMIN_INCLUDE_DIRS "/usr/include/coin" CACHE PATH "")
+set(BONMIN_LIBRARIES "/usr/lib/libbonmin.so" CACHE STRING "")
+set(BONMIN_LIBRARY "/usr/lib/libbonmin.so" CACHE STRING "")
 
 add_subdirectory(external/casadi)
 
