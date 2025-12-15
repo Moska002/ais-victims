@@ -146,7 +146,7 @@ VictimsProblem::solve_approx_graph() {
 
     // Cost Function
     casadi::MX obj = 0;
-    for (size_t i = 0; i < N; ++i) {
+    for (size_t i = 1; i < N - 1; ++i) {
         for (size_t j = 0; j < N; ++j) {
             obj += victims[i].value * X(i, j);
         }
@@ -181,9 +181,9 @@ VictimsProblem::solve_approx_graph() {
         for (size_t j = 1; j < N; ++j) {
             sum_kj += X(k, j);
         }
-
-        opti.subject_to(sum_ik == sum_kj);
-        opti.subject_to(sum_kj <= 1);
+        //CHECK FOR ERROR HERE
+        // opti.subject_to(sum_ik == sum_kj);
+        // opti.subject_to(sum_kj <= 1);
     }
     
     // Constrain 3: Total budget limit
@@ -197,14 +197,15 @@ VictimsProblem::solve_approx_graph() {
 
     // Constrain 4: Subtour elimination
     opti.subject_to(U(0) == 1);
-    for (size_t i = 1; i < N; ++i) {
+    for (size_t i = 1; i < N - 1; ++i) {
         opti.subject_to(U(i) >= 2);
         opti.subject_to(U(i) <= N);
     }
-    for (size_t i = 1; i < N; ++i) {
-        for (size_t j = 1; j < N; ++j) {
+    for (size_t i = 1; i < N - 1; ++i) { // Victims only: i = 1 to N-2
+        for (size_t j = 1; j < N - 1; ++j) { // Victims only: j = 1 to N-2
             if (i != j) {
-                opti.subject_to(U(i) - U(j) + N * X(i, j) <= N - 1);
+                // Use N = total key nodes count, as in the Vansteenwegen formulation.
+                //opti.subject_to(U(i) - U(j) + N * X(i, j) <= N - 1); 
             }
         }
     }
@@ -213,7 +214,8 @@ VictimsProblem::solve_approx_graph() {
     try {
         casadi::OptiSol sol = opti.solve();
     } catch (const std::exception& e) {
-       // ROS_INFO("%s", opti.debug.value);
+        ROS_ERROR("CasADi Optimization Exception: %s", e.what());
+        ROS_INFO("Debug Info (Model Dump): %s", opti.advanced().get_str(true).c_str());
     }
 
 }
@@ -241,13 +243,12 @@ int main(int argc, char* argv[]) {
 
     roadmap.create(problem.borders, problem.obstacles, key_points);
     problem.build_approx_graph(key_points, roadmap);
-    problem.solve_approx_graph();
-
+    
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
     
     draw::drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
     draw::drawPolyline(problem.borders, true, img, cv::Scalar(255, 255, 255));
-
+    
     const auto& map = problem.approx_graph;
     for (size_t i = 0; i < key_points.size(); ++i) {
         for (size_t j = i; j < key_points.size(); ++j) {
@@ -256,16 +257,16 @@ int main(int argc, char* argv[]) {
             } 
         }
     }
-
+    
     for (const auto& victim : problem.victims) {
         draw::drawCircle(
             victim.position, 0.25,
             img, cv::Scalar(0, 0, 255)
         );
     }
-
+    
     // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0), cv::Scalar(255, 0, 0));
-
+    
     auto [gate_r, gate_p, gate_y] = quaternion_to_RPY(problem.gate.orientation);
     
     draw::drawArrow(
@@ -273,7 +274,7 @@ int main(int argc, char* argv[]) {
         gate_y, 
         2, img, cv::Scalar(0, 255, 255)
     );
-
+    
     dubins::DubinsCurve dubins = dubins::dubins_shortest_path(
         {0, 0, 0}, 
         {problem.gate.position.x, problem.gate.position.y, gate_y},
@@ -288,12 +289,13 @@ int main(int argc, char* argv[]) {
         problem.borders, problem.obstacles
     );
     //draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
-
+    
     // draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
-
+    
     cv::imshow("Field", img);
+    problem.solve_approx_graph();
     cv::waitKey();
-
+    
     ROS_INFO("%d", problem.exit_timeout);
 
     ros::spin();
