@@ -16,11 +16,6 @@
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tuple>
 
-#include <OsiClpSolverInterface.hpp>
-#include <CbcModel.hpp>
-#include <CoinPackedMatrix.hpp>
-#include <CoinPackedVector.hpp>
-
 #include <casadi/casadi.hpp>
 
 using RollPitchYaw = std::tuple<double, double, double>;
@@ -138,6 +133,9 @@ VictimsProblem::solve_approx_graph() {
     casadi::MX X = opti.variable(N, N);
     casadi::MX U = opti.variable(N);
 
+    opti.set_domain(X, "integer");
+    opti.set_domain(U, "integer");
+
     // Binary constraint
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 0; j < N; ++j) {
@@ -145,7 +143,6 @@ VictimsProblem::solve_approx_graph() {
             opti.subject_to(X(i, j) <= 1);
         }
     }
-    
 
     // Cost Function
     casadi::MX obj = 0;
@@ -212,98 +209,13 @@ VictimsProblem::solve_approx_graph() {
         }
     }
 
-    //opti.solver("bonmin");
-    //casadi::OptiSol sol = opti.solve();
-}
-
-void 
-barbi() {
-/*  
-    OsiClpSolverInterface solver;
-    approx_graph;
-
-    // Variables
-    size_t N = victims.size() + 2;
-    size_t x_size = N * N;
-    size_t u_size = N;
-
-    // Variable Bounds 
-    std::vector<double> colLower(x_size + u_size, 0.0);
-    std::vector<double> colUpper(x_size + u_size, 1.0);
-
-    // X in [0, 1]
-    for (int i = 0; i < N; ++i) {
-        for (int j = 0; j < N; ++j) {
-            colLower[i * N + j] = 0.0;
-            colUpper[i * N + j] = 1.0;
-        }
+    opti.solver("bonmin");
+    try {
+        casadi::OptiSol sol = opti.solve();
+    } catch (const std::exception& e) {
+       // ROS_INFO("%s", opti.debug.value);
     }
 
-    // x_ii == 0
-    for (int i = 0; i < N; ++i) {
-        colUpper[i * N + j] = 0.0;
-    }
-
-    // Bounds fo U
-    // u[0] = 1, u[N-1] = N; for k in 1..N-2: 2 <= u[k] <= N-1
-    size_t offset = x_size; // U variables starts from x_size index
-    colLower[offset] = 1.0;
-    colUpper[offset] = 1.0;
-    for (int k = 1; k <= N - 2; ++k) {
-        colLower[offset + k] = 2.0;
-        colUpper[offset + k] = (double)(N - 1);
-    }
-    colLower[offset + (N - 1)] = (double)N;
-    colUpper[offset + (N - 1)] = (double)N;
-    
-    // Objective
-    std::vector<double> obj(x_size + u_size, 0.0);
-
-    // X: sum(s_i * x_ij)
-    for (int i = 1; i < x_size; ++i) {
-        for (int j = 1; j < x_size; ++j) {
-            int idx = i * x_size + j;
-            obj[idx] = victims[i];
-        }
-    }
-
-    // U: Nothing
-
-    // Constraints
-    int numRows = 2;
-    std::vector<double> rowLower(numRows, -INF);
-    std::vector<double> rowUpper(numRows, +INF);
-
-    // X - Constraint 1: Start from node 0 and end on node (obj_size - 1) 
-
-    CoinPackedMatrix matrix(false, 0, 0);
-    matrix.setDimensions(0, K);
-
-    // Build the column vectors for each variable X[i][j]
-    for (int i = 0; i < obj_size; ++i) {
-        for (int j = 0; j < obj_size; ++j) {
-
-            int idx = i * obj_size + j;
-
-            CoinPackedVector col;
-
-            // Start constraint: row 0 includes all X[0][j]
-            if (i == 0) {
-                col.insert(0, 1.0);
-            }
-
-            // End constraint: row 1 includes all X[i][N-1]
-            if (j == obj_size - 1) {
-                col.insert(1, 1.0);
-            }
-
-            matrix.appendCol(col);
-        }
-    }
-
-    CbcModel model(solver);
-    model.solve();
-*/
 }
 
 int main(int argc, char* argv[]) {
@@ -315,11 +227,6 @@ int main(int argc, char* argv[]) {
     PRM roadmap(500,10, euclidean_distance);
     
     ros::Duration(1.0).sleep();
-    
-
-
-    OsiClpSolverInterface solver;
-    solver.resolve();
 
     problem.initialize(nh);
     

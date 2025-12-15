@@ -12,6 +12,7 @@ find_package(catkin REQUIRED COMPONENTS
   message_generation
 )
 find_package(OpenCV REQUIRED)
+find_package(casadi REQUIRED)
 
 add_library(clipper2 STATIC
   external/Clipper2/CPP/Clipper2Lib/src/clipper.engine.cpp
@@ -31,22 +32,6 @@ include_directories(
   ${OpenCV_INCLUDE_DIRS}
 )
 
-set(LIB_FULL_gfortran "/usr/lib/libgfortran.so" CACHE FILEPATH "")
-
-set(WITH_IPOPT ON CACHE BOOL "Enable IPOPT support")
-
-set(IPOPT_INCLUDE_DIRS "/usr/include/coin" CACHE PATH "")
-set(IPOPT_INCLUDE_DIR "/usr/include/coin" CACHE PATH "")
-set(IPOPT_LIBRARIES "/usr/lib/libipopt.so" CACHE STRING "")
-set(IPOPT_LIBRARY "/usr/lib/libipopt.so" CACHE STRING "")
-
-set(WITH_BONMIN ON CACHE BOOL "Enable BONMIN support")
-set(BONMIN_INCLUDE_DIRS "/usr/include/coin" CACHE PATH "")
-set(BONMIN_LIBRARIES "/usr/lib/libbonmin.so" CACHE STRING "")
-set(BONMIN_LIBRARY "/usr/lib/libbonmin.so" CACHE STRING "")
-
-add_subdirectory(external/casadi)
-
 add_executable(roadmap 
   src/roadmap.cpp src/draw.cpp src/dubins.cpp
   src/prm.cpp
@@ -54,7 +39,6 @@ add_executable(roadmap
 
 target_include_directories(roadmap PRIVATE
   ${catkin_INCLUDE_DIRS}
-  $<TARGET_PROPERTY:casadi,INTERFACE_INCLUDE_DIRECTORIES>
   /usr/include/coin
   external/clipper2
 )
@@ -63,10 +47,6 @@ target_link_libraries(roadmap
 PUBLIC
   ${catkin_LIBRARIES}   # for ROS
   ${OpenCV_LIBS}        # link OpenCV
-  Cbc
-  OsiClp
-  Clp
-  CoinUtils
 PRIVATE
   clipper2
   casadi
