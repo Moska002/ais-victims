@@ -103,7 +103,7 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     exit_timeout = get_from<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
 
 }
-clipper::PathD VictimsProblem::solve_approx_graph() {
+std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph() {
     size_t N = approx_graph.size();
     // if (N < 2) return; // Need at least start and end
 
@@ -125,21 +125,23 @@ clipper::PathD VictimsProblem::solve_approx_graph() {
     // U is Continuous (ordering variables)
     opti.set_domain(U, "real");
 
-    // --- (1) Objective Function ---
-    // Maximize score of visited victims (indices 1 to N-2)
-    casadi::MX obj = 0;
-    for (size_t i = 1; i < N - 1; ++i) {
-        casadi::MX was_visited = 0;
-        for (size_t j = 1; j < N; ++j) {
-            was_visited += X(i, j);
+    // --- (1) Path Cost Calculation (Moved up for TSP Objective) ---
+    casadi::MX path_cost = 0;
+    for (size_t i = 0; i < N; ++i) {
+        for (size_t j = 0; j < N; ++j) {
+            if (approx_graph[i][j].cost > 1e8) { // Handle disconnected edges
+                opti.subject_to(X(i, j) == 0);
+            } else {
+                path_cost += approx_graph[i][j].cost * X(i, j);
+            }
         }
-        // Assuming your 'victims' vector aligns: victims[0] is node 1, etc.
-        // If victims[i] stores the value for node i:
-        obj += victims[i-1].value * was_visited;
     }
-    opti.minimize(-obj);
 
-    // --- (2) Start and End Constraints ---
+    // --- (2) Objective Function ---
+    // Minimize total path cost (TSP)
+    opti.minimize(path_cost);
+
+    // --- (3) Start and End Constraints ---
     casadi::MX start_outgoing = 0;
     casadi::MX goal_incoming = 0;
     for (size_t i = 0; i < N; ++i) {
@@ -156,7 +158,7 @@ clipper::PathD VictimsProblem::solve_approx_graph() {
     opti.subject_to(start_outgoing == 1);
     opti.subject_to(goal_incoming == 1);
 
-    // --- (3) Flow Conservation & Visit Once ---
+    // --- (4) Flow Conservation & Visit Once ---
     for (size_t k = 1; k < N - 1; ++k) {
         casadi::MX inflow = 0;
         casadi::MX outflow = 0;
@@ -164,21 +166,12 @@ clipper::PathD VictimsProblem::solve_approx_graph() {
         for (size_t j = 1; j < N; ++j) outflow += X(k, j);
 
         opti.subject_to(inflow == outflow);
-        opti.subject_to(inflow <= 1);
+        opti.subject_to(inflow == 1); // Must visit (TSP)
     }
 
-    // --- (4) Budget Constraint ---
-    casadi::MX path_cost = 0;
-    for (size_t i = 0; i < N; ++i) {
-        for (size_t j = 0; j < N; ++j) {
-            if (approx_graph[i][j].cost > 1e8) { // Handle disconnected edges
-                opti.subject_to(X(i, j) == 0);
-            } else {
-                path_cost += approx_graph[i][j].cost * X(i, j);
-            }
-        }
-    }
-    opti.subject_to(path_cost <= 69.0); // Example budget
+    // --- (5) Budget Constraint ---
+    // REMOVED for TSP
+    // opti.subject_to(path_cost <= 69.0); // Example budget - REMOVED for TSP
 
     // --- (5) MTZ Subtour Elimination ---
     // Bounds: 2 <= U_i <= N for victims
@@ -210,27 +203,34 @@ clipper::PathD VictimsProblem::solve_approx_graph() {
 
     opti.solver("bonmin", casadi_opts, bonmin_opts);
     clipper::PathD final_path;
+    std::vector<int> sequence;
+    sequence.reserve(N); // Pre-allocate
+    sequence.push_back(0); // Start is always 0
 
     try {
         casadi::OptiSol sol = opti.solve();
         ROS_INFO("Optimization Successful!");
 
-        // Log chosen path for debugging
-        for(size_t i=0; i<N; ++i) {
-            for(size_t j=0; j<N; ++j) {
-                if (double(sol.value(X(i, j))) > 0.5) {
-                    ROS_INFO("Edge chosen: %zu -> %zu", i, j);
-                }
-            }
-        }
+    // Log chosen path for debugging
+    //    for(size_t i=0; i<N; ++i) {
+    //        for(size_t j=0; j<N; ++j) {
+    //            if (double(sol.value(X(i, j))) > 0.5) {
+    //                ROS_INFO("Edge chosen: %zu -> %zu", i, j);
+    //            }
+    //        }
+    //    }
 
         size_t i = 0;
         while (i != N - 1) {
             for (size_t j = 0; j < N; ++j) {
                 if (double(sol.value(X(i, j))) > 0.5) {
-                    auto& segment = approx_graph[i][j].path;
+                    auto segment = approx_graph[i][j].path;
+                    if (i > j) {
+                        std::reverse(segment.begin(), segment.end());
+                    }
                     final_path.insert(final_path.end(), segment.begin(), segment.end());
-                    ROS_INFO("Next node in path: %zu", j);
+                    ROS_INFO("Path Step: %zu -> %zu", i, j);
+                    sequence.push_back(j);
                     i = j;
                     break;
                 }
@@ -241,7 +241,7 @@ clipper::PathD VictimsProblem::solve_approx_graph() {
         ROS_ERROR("CasADi Optimization Exception: %s", e.what());
     }
 
-    return final_path;
+    return {final_path, sequence};
 }
 void
 VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, const PRM& roadmap) {
@@ -277,12 +277,13 @@ int main(int argc, char* argv[]) {
     
     std::vector<clipper::PointD> key_points = {
         clipper::PointD{0, 0},
-        clipper::PointD{problem.gate.position.x, problem.gate.position.y}, 
     };
     
     for (const auto& v : problem.victims) {
         key_points.push_back(v.position);
     }
+
+    key_points.push_back(clipper::PointD{problem.gate.position.x, problem.gate.position.y});
 
     roadmap.create(problem.borders, problem.obstacles, key_points);
     problem.build_approx_graph(key_points, roadmap);
@@ -292,20 +293,26 @@ int main(int argc, char* argv[]) {
     draw::drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
     draw::drawPolyline(problem.borders, true, img, cv::Scalar(255, 255, 255));
     
-    const auto& map = problem.approx_graph;
-    for (size_t i = 0; i < key_points.size(); ++i) {
-        for (size_t j = i; j < key_points.size(); ++j) {
-            if (i != j) {
-                draw::drawPolyline(map[i][j].path, false, img, cv::Scalar(0, 255, 255));
-            } 
-        }
-    }
+
     
+    int v_idx = 1;
     for (const auto& victim : problem.victims) {
         draw::drawCircle(
             victim.position, 0.25,
             img, cv::Scalar(0, 0, 255)
         );
+        int cx = img.cols / 2;
+        int cy = img.rows / 2;
+        int x = int(cx + victim.position.x * draw::SCALE);
+        int y = int(cy - victim.position.y * draw::SCALE);
+        
+        cv::putText(
+            img, std::to_string(v_idx), 
+            cv::Point(x, y), 
+            cv::FONT_HERSHEY_SIMPLEX, 1.0, 
+            cv::Scalar(255, 0, 0), 2
+        );
+        v_idx++;
     }
     
     // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0), cv::Scalar(255, 0, 0));
@@ -334,8 +341,53 @@ int main(int argc, char* argv[]) {
     //draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
     
     // draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
-    clipper::PathD final_path = problem.solve_approx_graph();
+    auto [final_path, sequence] = problem.solve_approx_graph();
     draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
+
+    // Draw arrival arrows
+    if (sequence.size() > 1) {
+        for (size_t k = 1; k < sequence.size(); ++k) {
+            int prev_idx = sequence[k-1];
+            int curr_idx = sequence[k];
+            
+            // Reconstruct the segment effectively (or check if it's empty)
+            // We just need the direction from the last few points of the path between prev and curr.
+            // approx_graph[prev][curr] holds the path.
+            auto segment = problem.approx_graph[prev_idx][curr_idx].path;
+            if (segment.empty()) continue; // Should not happen if connected
+
+            if (prev_idx > curr_idx) {
+                std::reverse(segment.begin(), segment.end());
+            }
+
+            // Get last few points to determine arrival angle
+            if (segment.size() >= 2) {
+                auto p_end = segment.back(); 
+                auto p_before = segment[segment.size() - 2];
+                double angle = std::atan2(p_end.y - p_before.y, p_end.x - p_before.x);
+                
+                // We want the arrow TIP to be at p_end (which is key_points[curr_idx])
+                // draw::drawArrow draws FROM origin with length.
+                // So origin should be p_end - length * vector
+                double arrow_len = 1.0;
+                clipper::PointD origin = {
+                    p_end.x - arrow_len * cos(angle),
+                    p_end.y - arrow_len * sin(angle)
+                };
+
+                draw::drawArrow(origin, angle, arrow_len, img, cv::Scalar(0, 255, 255));
+            }
+        }
+    }
+
+    /* Old path arrows
+    if (final_path.size() > 1) {
+        for (size_t i = 0; i < final_path.size() - 1; i += 40) {
+            // ...
+        }
+    }
+    */
+
     cv::imshow("Field", img);
     
     cv::waitKey();

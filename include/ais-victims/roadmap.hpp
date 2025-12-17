@@ -35,7 +35,7 @@ public:
 
     void initialize(ros::NodeHandle& nh);
     void build_approx_graph(const std::vector<clipper::PointD>& points, const PRM& roadmap);
-    clipper::PathD solve_approx_graph();
+    std::pair<clipper::PathD, std::vector<int>> solve_approx_graph();
     
     // https://github.com/agilexrobotics/limo-doc/blob/master/Limo%20user%20manual(EN).md
     const double ACK_TURNING_RADIUS{0.4}; 
