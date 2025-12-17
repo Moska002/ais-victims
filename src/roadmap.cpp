@@ -103,9 +103,9 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     exit_timeout = get_from<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
 
 }
-void VictimsProblem::solve_approx_graph() {
+clipper::PathD VictimsProblem::solve_approx_graph() {
     size_t N = approx_graph.size();
-    if (N < 2) return; // Need at least start and end
+    // if (N < 2) return; // Need at least start and end
 
     casadi::Opti opti = casadi::Opti();
 
@@ -135,7 +135,7 @@ void VictimsProblem::solve_approx_graph() {
         }
         // Assuming your 'victims' vector aligns: victims[0] is node 1, etc.
         // If victims[i] stores the value for node i:
-        obj += victims[i].value * was_visited;
+        obj += victims[i-1].value * was_visited;
     }
     opti.minimize(-obj);
 
@@ -178,7 +178,7 @@ void VictimsProblem::solve_approx_graph() {
             }
         }
     }
-    opti.subject_to(path_cost <= 100000); 
+    opti.subject_to(path_cost <= 69.0); // Example budget
 
     // --- (5) MTZ Subtour Elimination ---
     // Bounds: 2 <= U_i <= N for victims
@@ -209,6 +209,8 @@ void VictimsProblem::solve_approx_graph() {
     bonmin_opts["nlp_log_level"] = 0; 
 
     opti.solver("bonmin", casadi_opts, bonmin_opts);
+    clipper::PathD final_path;
+
     try {
         casadi::OptiSol sol = opti.solve();
         ROS_INFO("Optimization Successful!");
@@ -222,9 +224,24 @@ void VictimsProblem::solve_approx_graph() {
             }
         }
 
+        size_t i = 0;
+        while (i != N - 1) {
+            for (size_t j = 0; j < N; ++j) {
+                if (double(sol.value(X(i, j))) > 0.5) {
+                    auto& segment = approx_graph[i][j].path;
+                    final_path.insert(final_path.end(), segment.begin(), segment.end());
+                    ROS_INFO("Next node in path: %zu", j);
+                    i = j;
+                    break;
+                }
+            }
+        }
+
     } catch (const std::exception& e) {
         ROS_ERROR("CasADi Optimization Exception: %s", e.what());
     }
+
+    return final_path;
 }
 void
 VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, const PRM& roadmap) {
@@ -245,108 +262,6 @@ VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, c
         }
     }
 }
-
-// void 
-// VictimsProblem::solve_approx_graph() {
-//     size_t N = approx_graph.size();
-
-//     casadi::Opti opti = casadi::Opti();
-
-//     casadi::MX X = opti.variable(N, N);
-//     casadi::MX U = opti.variable(N);
-
-//     opti.set_domain(X, "integer");
-//     opti.set_domain(U, "real");
-
-//     // Binary constraint
-//     for (size_t i = 0; i < N; ++i) {
-//         for (size_t j = 0; j < N; ++j) {
-//             opti.subject_to(X(i, j) >= 0);
-//             opti.subject_to(X(i, j) <= 1);
-//         }
-//     }
-
-//     // Cost Function
-//     casadi::MX obj = 0;
-//     for (size_t i = 1; i < N - 1; ++i) {
-//         for (size_t j = 0; j < N; ++j) {
-//             obj += victims[i].value * X(i, j);
-//         }
-//     }
-//     opti.minimize(-obj);
-
-//     // Constrain 1: Start from node 0, end in node (N - 1)
-//     casadi::MX start_incoming = 0, start_outgoing = 0;
-//     casadi::MX goal_incoming  = 0,  goal_outgoing  = 0;
-//     for (int i = 0; i < N; ++i) {
-//         start_incoming += X(i, 0);
-//         start_outgoing += X(0, i);
-
-//         goal_incoming  += X(N - 1, i);
-//         goal_outgoing  += X(i, N - 1);
-//     }
-//     opti.subject_to({start_incoming == 0, start_outgoing == 1});
-//     opti.subject_to({goal_incoming  == 1, goal_outgoing  == 0});
-
-//     // Constrain 1bis: Self-loops
-//     for (size_t i = 0; i < N; ++i) {
-//         opti.subject_to(X(i, i) == 0);
-//     }
-
-//     // Constrain 2: Visit at least once, path connected
-//     for (size_t k = 1; k < N - 1; ++k) {
-//         casadi::MX sum_ik = 0;
-//         casadi::MX sum_kj = 0;
-//         for (size_t i = 0; i < N - 1; ++i) {
-//             sum_ik += X(i, k);
-//         }
-//         for (size_t j = 1; j < N; ++j) {
-//             sum_kj += X(k, j);
-//         }
-//         //CHECK FOR ERROR HERE
-//         opti.subject_to(sum_ik == sum_kj);
-//         opti.subject_to(sum_kj <= 1);
-//     }
-    
-//     // Constrain 3: Total budget limit
-//     casadi::MX path_cost = 0;
-//     for (size_t i = 0; i < N; ++i) {
-//         for (size_t j = 0; j < N; ++j) {
-//             path_cost += approx_graph[i][j].cost * X(i, j);
-//         }
-//     }
-//     opti.subject_to(path_cost <= 100000); //TODO
-
-//     // Constrain 4: Subtour elimination
-//     opti.subject_to(U(0) == 1);
-//     for (size_t i = 1; i < N; ++i) {
-//         opti.subject_to(U(i) >= 2);
-//         opti.subject_to(U(i) <= N);
-//     }
-//     for (size_t i = 0; i < N- 1 ; ++i) { // Victims only: i = 1 to N-2
-//         for (size_t j = 1; j < N ; ++j) { // Victims only: j = 1 to N-2
-//             if (i != j) {
-//                 // Use N = total key nodes count, as in the Vansteenwegen formulation.
-//                 opti.subject_to(U(i) - U(j) + N * X(i, j) <= N - 1); 
-//             }
-//         }
-//     }
-//     casadi::Dict casadi_opts;
-//     casadi::Dict bonmin_opts;
-
-//     bonmin_opts["print_level"] = 5; 
-//     // To see the inner Ipopt output as well:
-//     bonmin_opts["milp_strategy"] = "B-BB"; 
-
-//     opti.solver("bonmin", casadi_opts, bonmin_opts);
-//     try {
-//         casadi::OptiSol sol = opti.solve();
-//     } catch (const std::exception& e) {
-//         ROS_ERROR("CasADi Optimization Exception: %s", e.what());
-//         ROS_INFO("Debug Info (Model Dump): %s", opti.advanced().get_str(true).c_str());
-//     }
-
-// }
 
 int main(int argc, char* argv[]) {
 
@@ -419,9 +334,10 @@ int main(int argc, char* argv[]) {
     //draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
     
     // draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
-    
+    clipper::PathD final_path = problem.solve_approx_graph();
+    draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
     cv::imshow("Field", img);
-    problem.solve_approx_graph();
+    
     cv::waitKey();
     
     ROS_INFO("%d", problem.exit_timeout);
