@@ -1,7 +1,5 @@
 #include <ais-victims/draw.hpp>
 
-#include <ais-victims/utils.hpp>
-
 void
 draw::drawVictimsProblem(const VictimsProblem& problem, cv::Mat& img) {
     drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
@@ -27,12 +25,10 @@ draw::drawVictimsProblem(const VictimsProblem& problem, cv::Mat& img) {
         );
         v_idx++;
     }
-
-    auto [gate_r, gate_p, gate_y] = utils::quaternion_to_RPY(problem.gate.orientation);
     
     drawArrow(
-        clipper::PointD{problem.gate.position.x, problem.gate.position.y},
-        gate_y, 
+        problem.exit_gate.position,
+        problem.exit_gate.angle, 
         2, img, cv::Scalar(0, 255, 255)
     );
 }

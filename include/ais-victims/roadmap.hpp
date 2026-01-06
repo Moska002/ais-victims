@@ -9,9 +9,12 @@
 
 #include <vector>
 
-#include <geometry_msgs/Pose.h>
-
 namespace clipper = Clipper2Lib;
+
+struct PositionAndAngle {
+    clipper::PointD position;
+    double angle;
+};
 
 struct Victim {
     clipper::PointD position;
@@ -25,7 +28,7 @@ struct PathWithCost {
 
 class VictimsProblem {
 public:
-    geometry_msgs::Pose gate;
+    PositionAndAngle start_gate, exit_gate;
     clipper::PathD borders;
     clipper::PathsD obstacles;
     std::vector<Victim> victims;

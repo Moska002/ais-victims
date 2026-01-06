@@ -33,7 +33,11 @@ polygon_to_clipper_path(const std::vector<geometry_msgs::Point32>& polygon) {
 void
 VictimsProblem::initialize(ros::NodeHandle& nh) {
     //initial = get_from<geometry_msgs::PoseArray>("/initialposition", nh, TIMEOUT).poses[0];
-    gate = utils::get_from_topic<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
+    start_gate = {{.0, .0}, .0};
+
+    auto exit_raw  = utils::get_from_topic<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
+    auto [er, ep, ey] = utils::quaternion_to_RPY(exit_raw.orientation);
+    exit_gate  = {{exit_raw.position.x, exit_raw.position.y}, ey};
 
     auto borders_raw = utils::get_from_topic<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
     borders = polygon_to_clipper_path(borders_raw.points);
@@ -248,7 +252,7 @@ int main(int argc, char* argv[]) {
         key_points.push_back(v.position);
     }
 
-    key_points.push_back(clipper::PointD{problem.gate.position.x, problem.gate.position.y});
+    key_points.push_back(problem.start_gate.position);
 
     roadmap.create(problem.borders, problem.obstacles, key_points);
     problem.build_approx_graph(key_points, roadmap);
@@ -317,15 +321,18 @@ int main(int argc, char* argv[]) {
         ROS_INFO("%f %f", p.x, p.y);
     }
 
-    auto [gate_r, gate_p, gate_y] = utils::quaternion_to_RPY(problem.gate.orientation);
     auto paths = dubins::multipoint_path(
-        {0, 0, 0}, {problem.gate.position.x, problem.gate.position.y, gate_y}, cleared_path,
+        {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
+        {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
+        cleared_path,
         problem.MAX_TRAJECTORY_CURVE, 10, 4
     );
     draw::drawDubinsCurves(paths, img, cv::Scalar(255, 255, 255));
 
     paths = dubins::multipoint_path_without_intersections(
-        {0, 0, 0}, {problem.gate.position.x, problem.gate.position.y, gate_y}, cleared_path,
+        {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
+        {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
+        cleared_path,
         problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
         10, 4
     );
