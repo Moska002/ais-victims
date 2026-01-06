@@ -30,22 +30,6 @@ polygon_to_clipper_path(const std::vector<geometry_msgs::Point32>& polygon) {
     return clipper_polygon;
 }
 
-clipper::PathD
-approximate_cylinder_to_path(double cx, double cy, double radius, int numSides)
-{
-    clipper::PathD path;
-    path.reserve(numSides);
-
-    for (int i = 0; i < numSides; ++i) {
-        double angle = 2.0 * M_PI * i / numSides;
-        double x = cx + radius * cos(angle);
-        double y = cy + radius * sin(angle);
-        path.push_back({x, y});
-    }
-
-    return path;
-}
-
 void
 VictimsProblem::initialize(ros::NodeHandle& nh) {
     //initial = get_from<geometry_msgs::PoseArray>("/initialposition", nh, TIMEOUT).poses[0];
