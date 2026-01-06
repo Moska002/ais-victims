@@ -63,6 +63,10 @@ is_path_viable(
     const clipper::PathD& curve, 
     const clipper::PathD& borders, const clipper::PathsD& obstacles
 ) {
+    if (borders.empty()) {
+        return !is_path_touching(curve, obstacles);
+    }
+
     return !is_path_touching(curve, obstacles) && 
         is_path_completely_inside(curve, borders);
 }
