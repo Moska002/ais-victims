@@ -2,6 +2,7 @@
 
 #include <ais-victims/prm.hpp>
 #include <ais-victims/dubins.hpp>
+#include <ais-victims/roadmap.hpp>
 
 #include <clipper2/clipper.h>
 #include <opencv2/opencv.hpp>
@@ -12,6 +13,8 @@ namespace draw {
 
     const int SCALE = 30;
     const int DUBINS_DRAW_DISCRETIZATIONN = 64;
+
+    void drawVictimsProblem(const VictimsProblem& prob, cv::Mat& img);
 
     void drawPRM(const PRM& prm, cv::Mat& img,
         const cv::Scalar& point_color, const cv::Scalar& edge_color);

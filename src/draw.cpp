@@ -1,5 +1,42 @@
 #include <ais-victims/draw.hpp>
 
+#include <ais-victims/utils.hpp>
+
+void
+draw::drawVictimsProblem(const VictimsProblem& problem, cv::Mat& img) {
+    drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
+    drawPolyline(problem.borders, true, img, cv::Scalar(255, 255, 255));
+
+    int v_idx = 1;
+    for (const auto& victim : problem.victims) {
+        drawCircle(
+            victim.position, 0.25,
+            img, cv::Scalar(0, 0, 255)
+        );
+
+        int cx = img.cols / 2;
+        int cy = img.rows / 2;
+        int x = int(cx + victim.position.x * draw::SCALE);
+        int y = int(cy - victim.position.y * draw::SCALE);
+        
+        cv::putText(
+            img, std::to_string(v_idx), 
+            cv::Point(x, y), 
+            cv::FONT_HERSHEY_SIMPLEX, 1.0, 
+            cv::Scalar(255, 0, 0), 2
+        );
+        v_idx++;
+    }
+
+    auto [gate_r, gate_p, gate_y] = utils::quaternion_to_RPY(problem.gate.orientation);
+    
+    drawArrow(
+        clipper::PointD{problem.gate.position.x, problem.gate.position.y},
+        gate_y, 
+        2, img, cv::Scalar(0, 255, 255)
+    );
+}
+
 void 
 draw::drawPRM(const PRM& prm, cv::Mat& img,
     const cv::Scalar& point_color, const cv::Scalar& edge_color
