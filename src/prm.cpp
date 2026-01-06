@@ -3,7 +3,7 @@
 #include <random>
 #include <unordered_map>
 
-#include <ais-victims/utils.hpp>
+#include <ais-victims/collisions.hpp>
 
 Vertex::Vertex(double x, double y) : coord({x, y}) {}
 

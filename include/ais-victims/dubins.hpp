@@ -117,4 +117,17 @@ DubinsCurve dubins_shortest_path(DubinsPoint start, DubinsPoint finish, double K
 DubinsCurve dubins_shortest_path_without_intersections(DubinsPoint start, DubinsPoint finish, double Kmax,
     const clipper::PathD& boundaries, const clipper::PathsD& obstacles);
 
+std::vector<DubinsCurve>
+multipoint_path(
+    DubinsPoint start, DubinsPoint finish, const std::vector<clipper::PointD>& midpoints,
+    double Kmax, int refine_iterations, int angle_subdivision
+);
+
+std::vector<DubinsCurve>
+multipoint_path_without_intersections(
+    DubinsPoint start, DubinsPoint finish, const std::vector<clipper::PointD>& midpoints,
+    double Kmax, const clipper::PathD& boundaries, const clipper::PathsD& obstacles,
+    int refine_iterations, int angle_subdivision
+);
+
 }

@@ -3,6 +3,7 @@
 #include <ais-victims/draw.hpp>
 #include <ais-victims/dubins.hpp>
 #include <ais-victims/prm.hpp>
+#include <ais-victims/utils.hpp>
 
 #include <std_msgs/Int32.h> 
 #include <geometry_msgs/PoseArray.h>
@@ -17,27 +18,6 @@
 #include <tuple>
 
 #include <casadi/casadi.hpp>
-
-using RollPitchYaw = std::tuple<double, double, double>;
-
-RollPitchYaw quaternion_to_RPY(const geometry_msgs::Quaternion& q) {
-    double roll, pitch, yaw;
-    tf2::Quaternion quat(q.x, q.y, q.z, q.w);
-    tf2::Matrix3x3(quat).getRPY(roll, pitch, yaw);
-
-    return std::make_tuple(roll, pitch, yaw);
-}
-
-template <typename T>
-T 
-get_from(const std::string& topic, ros::NodeHandle& nh, const ros::Duration& timeout)
-{
-    auto msg = ros::topic::waitForMessage<T>(topic, nh, timeout);
-    if (!msg) {
-        throw std::runtime_error("Timeout waiting for message on topic: " + topic);
-    }
-    return *msg;
-}
 
 clipper::PathD
 polygon_to_clipper_path(const std::vector<geometry_msgs::Point32>& polygon) {
@@ -69,16 +49,16 @@ approximate_cylinder_to_path(double cx, double cy, double radius, int numSides)
 void
 VictimsProblem::initialize(ros::NodeHandle& nh) {
     //initial = get_from<geometry_msgs::PoseArray>("/initialposition", nh, TIMEOUT).poses[0];
-    gate = get_from<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
+    gate = utils::get_from_topic<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
 
-    auto borders_raw = get_from<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
+    auto borders_raw = utils::get_from_topic<geometry_msgs::Polygon>("/map_borders", nh, TIMEOUT);
     borders = polygon_to_clipper_path(borders_raw.points);
     
     borders = clipper::InflatePaths({borders}, -ROBOT_OFFSET, 
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     )[0];
     
-    auto obstacles_raw = get_from<obstacles_msgs::ObstacleArrayMsg>("/obstacles", nh, TIMEOUT).obstacles;
+    auto obstacles_raw = utils::get_from_topic<obstacles_msgs::ObstacleArrayMsg>("/obstacles", nh, TIMEOUT).obstacles;
     for (const obstacles_msgs::ObstacleMsg& o : obstacles_raw) {
         if (o.radius == 0) {
             obstacles.push_back(polygon_to_clipper_path(o.polygon.points));
@@ -94,13 +74,13 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     );
 
-    auto victims_raw = get_from<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
+    auto victims_raw = utils::get_from_topic<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
     for (const obstacles_msgs::ObstacleMsg& victim : victims_raw) {
         geometry_msgs::Point32 center = victim.polygon.points[0];
         victims.push_back({{center.x, center.y}, victim.radius});
     }
 
-    exit_timeout = get_from<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
+    exit_timeout = utils::get_from_topic<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
 
 }
 std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph() {
@@ -243,6 +223,7 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph()
 
     return {final_path, sequence};
 }
+
 void
 VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, const PRM& roadmap) {
     approx_graph.resize( points.size() );
@@ -287,63 +268,16 @@ int main(int argc, char* argv[]) {
 
     roadmap.create(problem.borders, problem.obstacles, key_points);
     problem.build_approx_graph(key_points, roadmap);
+    auto [final_path, sequence] = problem.solve_approx_graph();
     
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
-    
-    draw::drawPolylines(problem.obstacles, true, img, cv::Scalar(0, 255, 0));
-    draw::drawPolyline(problem.borders, true, img, cv::Scalar(255, 255, 255));
-    
-
-    
-    int v_idx = 1;
-    for (const auto& victim : problem.victims) {
-        draw::drawCircle(
-            victim.position, 0.25,
-            img, cv::Scalar(0, 0, 255)
-        );
-        int cx = img.cols / 2;
-        int cy = img.rows / 2;
-        int x = int(cx + victim.position.x * draw::SCALE);
-        int y = int(cy - victim.position.y * draw::SCALE);
-        
-        cv::putText(
-            img, std::to_string(v_idx), 
-            cv::Point(x, y), 
-            cv::FONT_HERSHEY_SIMPLEX, 1.0, 
-            cv::Scalar(255, 0, 0), 2
-        );
-        v_idx++;
-    }
-    
-    // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0), cv::Scalar(255, 0, 0));
-    
-    auto [gate_r, gate_p, gate_y] = quaternion_to_RPY(problem.gate.orientation);
-    
-    draw::drawArrow(
-        clipper::PointD{problem.gate.position.x, problem.gate.position.y},
-        gate_y, 
-        2, img, cv::Scalar(0, 255, 255)
-    );
-    
-    dubins::DubinsCurve dubins = dubins::dubins_shortest_path(
-        {0, 0, 0}, 
-        {problem.gate.position.x, problem.gate.position.y, gate_y},
-        problem.MAX_TRAJECTORY_CURVE
-    );
-    // draw::drawPolyline(dubins.dubins_to_path(64), false, img, cv::Scalar(255, 0, 0));
-    
-    dubins::DubinsCurve d_obs = dubins::dubins_shortest_path_without_intersections(
-        {0, 0, 0}, 
-        {problem.gate.position.x, problem.gate.position.y, gate_y},
-        problem.MAX_TRAJECTORY_CURVE,
-        problem.borders, problem.obstacles
-    );
-    //draw::drawPolyline(d_obs.dubins_to_path(64), false, img, cv::Scalar(255, 0, 255));
+    draw::drawVictimsProblem(problem, img);    
     
     // draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
-    auto [final_path, sequence] = problem.solve_approx_graph();
-    draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
+    
+    // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
 
+    /*
     // Draw arrival arrows
     if (sequence.size() > 1) {
         for (size_t k = 1; k < sequence.size(); ++k) {
@@ -379,14 +313,39 @@ int main(int argc, char* argv[]) {
             }
         }
     }
+    */
 
-    /* Old path arrows
-    if (final_path.size() > 1) {
-        for (size_t i = 0; i < final_path.size() - 1; i += 40) {
-            // ...
+    for (const auto& p : final_path) {
+        ROS_INFO("%f %f", p.x, p.y);
+    }
+    
+    ROS_INFO("---");
+
+    // Remove first, last and all contiguos duplicates
+    clipper::PathD cleared_path{};
+    for (size_t i = 1; i < final_path.size() - 1; ++i) {
+        if (final_path[i-1] != final_path[i]) {
+            cleared_path.push_back(final_path[i]);
         }
     }
-    */
+
+    for (const auto& p : cleared_path) {
+        ROS_INFO("%f %f", p.x, p.y);
+    }
+
+    auto [gate_r, gate_p, gate_y] = utils::quaternion_to_RPY(problem.gate.orientation);
+    auto paths = dubins::multipoint_path(
+        {0, 0, 0}, {problem.gate.position.x, problem.gate.position.y, gate_y}, cleared_path,
+        problem.MAX_TRAJECTORY_CURVE, 10, 4
+    );
+    draw::drawDubinsCurves(paths, img, cv::Scalar(255, 255, 255));
+
+    paths = dubins::multipoint_path_without_intersections(
+        {0, 0, 0}, {problem.gate.position.x, problem.gate.position.y, gate_y}, cleared_path,
+        problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
+        10, 4
+    );
+    draw::drawDubinsCurves(paths, img, cv::Scalar(255, 0, 255));
 
     cv::imshow("Field", img);
     

@@ -1,6 +1,6 @@
 
 #include <ais-victims/dubins.hpp>
-#include <ais-victims/utils.hpp>
+#include <ais-victims/collisions.hpp>
 
 #include <optional>
 
@@ -225,6 +225,153 @@ dubins::dubins_shortest_path_without_intersections(
 
     }
 
-    // TODO Empty value
     return *best_c;
+}
+
+std::vector<dubins::DubinsCurve>
+dubins::multipoint_path(
+    DubinsPoint start, DubinsPoint finish, const std::vector<clipper::PointD>& midpoints,
+    double Kmax, int refine_iterations, int angle_subdivision
+) {
+    return multipoint_path_without_intersections(
+        start, finish, midpoints,
+        Kmax, {}, {}, 
+        refine_iterations, angle_subdivision
+    );
+}
+
+std::vector<dubins::DubinsCurve>
+dubins::multipoint_path_without_intersections(
+    DubinsPoint start, DubinsPoint finish, const std::vector<clipper::PointD>& midpoints,
+    double Kmax, const clipper::PathD& boundaries, const clipper::PathsD& obstacles,
+    int refine_iterations, int angle_subdivision
+) {
+    const double dtheta = TWOPI / angle_subdivision;
+
+    // Point list
+    std::vector<DubinsPoint> base;
+    base.push_back(start);
+    for (auto& p : midpoints)
+        base.emplace_back(p.x, p.y, 0.0);
+    base.push_back(finish);
+
+    const int N = base.size();
+
+    /* ----------------------------------------------------
+       Generate heading samples per waypoint
+    ---------------------------------------------------- */
+    std::vector<std::vector<double>> headings(N);
+
+    headings[0] = { std::get<2>(start) };
+    headings[N - 1] = { std::get<2>(finish) };
+
+    for (int i = 1; i < N - 1; ++i) {
+        for (int k = 0; k < angle_subdivision; ++k)
+            headings[i].push_back(k * dtheta);
+    }
+
+    // Initialize DP table
+    std::vector<std::vector<double>> dp(N);
+    std::vector<std::vector<int>> parent(N);
+
+    for (int i = 0; i < N; ++i) {
+        dp[i].assign(headings[i].size(), std::numeric_limits<double>::max());
+        parent[i].assign(headings[i].size(), -1);
+    }
+
+    dp[0][0] = 0.0;
+
+    // Calculate best path
+    for (int i = 1; i < N; ++i) {
+        for (size_t j = 0; j < headings[i].size(); ++j) {
+
+            DubinsPoint to{
+                std::get<0>(base[i]),
+                std::get<1>(base[i]),
+                headings[i][j]
+            };
+
+            for (size_t k = 0; k < headings[i - 1].size(); ++k) {
+
+                if (dp[i - 1][k] == std::numeric_limits<double>::max())
+                    continue;
+
+                DubinsPoint from{
+                    std::get<0>(base[i - 1]),
+                    std::get<1>(base[i - 1]),
+                    headings[i - 1][k]
+                };
+
+                DubinsCurve curve =
+                    dubins_shortest_path_without_intersections(
+                        from, to, Kmax, boundaries, obstacles
+                    );
+
+                // TODO: No curve found
+
+                double cost = dp[i - 1][k] + curve.L();
+
+                if (cost < dp[i][j]) {
+                    dp[i][j] = cost;
+                    parent[i][j] = k;
+                }
+            }
+        }
+    }
+
+    // Recover best path 
+    int best_idx = 0;
+    double best_cost = dp[N - 1][0];
+
+    if (best_cost == std::numeric_limits<double>::max())
+        return {};
+
+    std::vector<int> sel(N);
+    sel[N - 1] = best_idx;
+
+    for (int i = N - 1; i > 0; --i)
+        sel[i - 1] = parent[i][sel[i]];
+
+    /* ----------------------------------------------------
+       Refinement phase
+    ---------------------------------------------------- */
+    /*
+    for (int r = 0; r < refine_iterations; ++r) {
+        for (int i = 1; i < N - 1; ++i) {
+            double base_angle = headings[i][sel[i]];
+
+            for (int s : { -1, 1 }) {
+                double candidate = base_angle + s * dtheta;
+                candidate = std::fmod(candidate + 2 * M_PI, 2 * M_PI);
+
+                headings[i].push_back(candidate);
+            }
+        }
+    }
+    */
+
+    // Construct dubins curves and return
+    std::vector<DubinsCurve> result;
+
+    for (int i = 0; i + 1 < N; ++i) {
+        DubinsPoint a{
+            std::get<0>(base[i]),
+            std::get<1>(base[i]),
+            headings[i][sel[i]]
+        };
+
+        DubinsPoint b{
+            std::get<0>(base[i + 1]),
+            std::get<1>(base[i + 1]),
+            headings[i + 1][sel[i + 1]]
+        };
+
+        result.push_back(
+            dubins_shortest_path_without_intersections(
+                a, b, Kmax, boundaries, obstacles
+            )
+        );
+    }
+
+    return result;
 }
