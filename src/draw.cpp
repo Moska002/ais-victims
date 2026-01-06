@@ -86,7 +86,6 @@ draw::drawPolyline(const clipper::PathD& line, bool closed, cv::Mat& img, const 
 
     std::vector<cv::Point> pts;
     for (const auto &p : line) {
-        // Convert polygon coordinates (math space) -> image space
         int x = int(cx + p.x * SCALE);
         int y = int(cy - p.y * SCALE); 
 
@@ -97,8 +96,19 @@ draw::drawPolyline(const clipper::PathD& line, bool closed, cv::Mat& img, const 
 
 void
 draw::drawPolylines(const clipper::PathsD& lines, bool closed, cv::Mat& img, const cv::Scalar& color) {
-
     for (const auto &line : lines) {
         drawPolyline(line, closed, img, color);
+    }
+}
+
+void
+draw::drawDubinsCurve(const dubins::DubinsCurve& curve, cv::Mat& img, const cv::Scalar& color) {
+    drawPolyline(curve.dubins_to_path(DUBINS_DRAW_DISCRETIZATIONN), false, img, color);
+}
+
+void
+draw::drawDubinsCurves(const std::vector<dubins::DubinsCurve>& curves, cv::Mat& img, const cv::Scalar& color) {
+    for (const auto &curve : curves) {
+        drawDubinsCurve(curve, img, color);
     }
 }
