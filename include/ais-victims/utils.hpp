@@ -1,74 +1,40 @@
-#pragma once
+#pragma once 
 
-#include <clipper2/clipper.h>
+#include <tuple>
 
-namespace clipper = Clipper2Lib;
+#include <tf2/LinearMath/Quaternion.h>
+#include <tf2/LinearMath/Matrix3x3.h>
 
-namespace collisions {
+namespace utils {
 
-inline bool
-is_point_inside_polygon(const clipper::PointD& point, const clipper::PathD& polygon) {
-    return clipper::PointInPolygon(point, polygon) == clipper::PointInPolygonResult::IsInside;
+using RollPitchYaw = std::tuple<double, double, double>;
+
+inline RollPitchYaw
+quaternion_to_RPY(const tf2::Quaternion& q) {
+    double roll, pitch, yaw;
+    tf2::Matrix3x3(q).getRPY(roll, pitch, yaw);
+
+    return std::make_tuple(roll, pitch, yaw);
 }
 
-inline bool
-is_point_inside_any_polygon(const clipper::PointD& point, const clipper::PathsD& polygons) {
-    
-    for (const auto& polygon : polygons) {
-        if (is_point_inside_polygon(point, polygon)) {
-            return true;
-        }
-    }
-    return false;
+inline RollPitchYaw
+quaternion_to_RPY(const geometry_msgs::Quaternion& q) {
+    double roll, pitch, yaw;
+    tf2::Quaternion quat(q.x, q.y, q.z, q.w);
+    tf2::Matrix3x3(quat).getRPY(roll, pitch, yaw);
+
+    return std::make_tuple(roll, pitch, yaw);
 }
 
-inline bool
-is_path_touching(const clipper::PathD& curve, const clipper::PathsD& polygons) {
-    clipper::ClipperD helper;
-
-    helper.AddOpenSubject({curve});
-    helper.AddClip(polygons);
-
-    clipper::PathsD solution, open_solution;
-    helper.Execute(
-        clipper::ClipType::Intersection, clipper::FillRule::NonZero,
-        solution, open_solution
-    );
-
-    return !open_solution.empty();
-}
-
-inline bool
-is_path_completely_inside(const clipper::PathD& curve,
-                          const clipper::PathD& polygon)
+template <typename T>
+inline T 
+get_from_topic(const std::string& topic, ros::NodeHandle& nh, const ros::Duration& timeout)
 {
-    if (curve.empty() || polygon.empty())
-        return false;
-
-    for (const auto& pt : curve) {
-        auto res = clipper::PointInPolygon(pt, polygon);
-
-        if (res == clipper::PointInPolygonResult::IsOutside || 
-            res == clipper::PointInPolygonResult::IsOn)
-        {
-            return false;
-        }
+    auto msg = ros::topic::waitForMessage<T>(topic, nh, timeout);
+    if (!msg) {
+        throw std::runtime_error("Timeout waiting for message on topic: " + topic);
     }
-
-    return true;
-}
-
-inline bool 
-is_path_viable(
-    const clipper::PathD& curve, 
-    const clipper::PathD& borders, const clipper::PathsD& obstacles
-) {
-    if (borders.empty()) {
-        return !is_path_touching(curve, obstacles);
-    }
-
-    return !is_path_touching(curve, obstacles) && 
-        is_path_completely_inside(curve, borders);
+    return *msg;
 }
 
 }
