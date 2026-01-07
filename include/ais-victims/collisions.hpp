@@ -8,7 +8,9 @@ namespace collisions {
 
 inline bool
 is_point_inside_polygon(const clipper::PointD& point, const clipper::PathD& polygon) {
-    return clipper::PointInPolygon(point, polygon) == clipper::PointInPolygonResult::IsInside;
+    auto res = clipper::PointInPolygon(point, polygon);
+    return res == clipper::PointInPolygonResult::IsInside ||
+           res == clipper::PointInPolygonResult::IsOn;
 }
 
 inline bool
@@ -26,16 +28,18 @@ inline bool
 is_path_touching(const clipper::PathD& curve, const clipper::PathsD& polygons) {
     clipper::ClipperD helper;
 
-    helper.AddOpenSubject({curve});
-    helper.AddClip(polygons);
+    clipper::ClipperD c;
+    c.AddOpenSubject({curve});
+    c.AddClip(polygons);
 
-    clipper::PathsD solution, open_solution;
-    helper.Execute(
-        clipper::ClipType::Intersection, clipper::FillRule::NonZero,
-        solution, open_solution
+    clipper::PathsD closed, open;
+    c.Execute(
+        clipper::ClipType::Intersection,
+        clipper::FillRule::NonZero,
+        closed, open
     );
-
-    return !open_solution.empty();
+    
+    return !open.empty();
 }
 
 inline bool
@@ -45,17 +49,20 @@ is_path_completely_inside(const clipper::PathD& curve,
     if (curve.empty() || polygon.empty())
         return false;
 
-    for (const auto& pt : curve) {
-        auto res = clipper::PointInPolygon(pt, polygon);
+    // Subtract the polygon from the curve.
+    // If any bits of curve remains, it means that it was not fully contained
+    clipper::ClipperD c;
+    c.AddOpenSubject({curve});
+    c.AddClip({polygon});
 
-        if (res == clipper::PointInPolygonResult::IsOutside || 
-            res == clipper::PointInPolygonResult::IsOn)
-        {
-            return false;
-        }
-    }
+    clipper::PathsD closed, open;
+    c.Execute(
+        clipper::ClipType::Difference,
+        clipper::FillRule::NonZero,
+        closed, open
+    );
 
-    return true;
+    return open.empty();
 }
 
 inline bool 
