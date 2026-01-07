@@ -16,6 +16,7 @@
 #include <tf2/LinearMath/Quaternion.h>
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tuple>
+#include <algorithm>
 
 #include <casadi/casadi.hpp>
 
@@ -232,27 +233,41 @@ VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, c
     }
 }
 
+clipper::PathD
+VictimsProblem::filter_path(const clipper::PathD& src, const std::vector<clipper::PointD>& key_points) {
+    clipper::PathD ans = {src[0]};
+
+    for (size_t i = 1; i < src.size(); ++i) {
+        if(std::find(key_points.begin(), key_points.end(), src[i]) != key_points.end()) {
+            ans.push_back(src[i]);
+        } else {
+            if(euclidean_distance(ans.back(), src[i]) > 4 / MAX_TRAJECTORY_CURVE ) {
+                ans.push_back(src[i]);
+            }
+        }
+    }
+
+    return ans;
+}
+    
+
 int main(int argc, char* argv[]) {
 
     ros::init(argc, argv, "roadmap_node");
     ros::NodeHandle nh;
     ROS_INFO("--- START ---");
     VictimsProblem problem;
-    PRM roadmap(500,10, euclidean_distance);
+    PRM roadmap(500, 10, euclidean_distance);
     
     ros::Duration(1.0).sleep();
-
     problem.initialize(nh);
     
-    std::vector<clipper::PointD> key_points = {
-        clipper::PointD{0, 0},
-    };
-    
+    std::vector<clipper::PointD> key_points = {};
+    key_points.push_back(problem.start_gate.position);
     for (const auto& v : problem.victims) {
         key_points.push_back(v.position);
     }
-
-    key_points.push_back(problem.start_gate.position);
+    key_points.push_back(problem.exit_gate.position);
 
     roadmap.create(problem.borders, problem.obstacles, key_points);
     problem.build_approx_graph(key_points, roadmap);
@@ -260,6 +275,8 @@ int main(int argc, char* argv[]) {
     
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
     draw::drawVictimsProblem(problem, img);    
+
+    // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0),cv::Scalar(255, 0, 0));
     
     // draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
     
@@ -338,8 +355,18 @@ int main(int argc, char* argv[]) {
         10, 4
     );
     if (paths.has_value())
-        draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 0, 255));
+        draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 0, 0));
 
+    paths = dubins::multipoint_path_without_intersections(
+        {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
+        {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
+        problem.filter_path(cleared_path, key_points),
+        problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
+        10, 4
+    );
+    if (paths.has_value())
+        draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 0, 255));
+    
     cv::imshow("Field", img);
     
     cv::waitKey();
