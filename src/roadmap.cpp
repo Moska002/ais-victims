@@ -327,7 +327,8 @@ int main(int argc, char* argv[]) {
         cleared_path,
         problem.MAX_TRAJECTORY_CURVE, 10, 4
     );
-    draw::drawDubinsCurves(paths, img, cv::Scalar(255, 255, 255));
+    if (paths.has_value())
+        draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 255, 255));
 
     paths = dubins::multipoint_path_without_intersections(
         {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
@@ -336,7 +337,8 @@ int main(int argc, char* argv[]) {
         problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
         10, 4
     );
-    draw::drawDubinsCurves(paths, img, cv::Scalar(255, 0, 255));
+    if (paths.has_value())
+        draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 0, 255));
 
     cv::imshow("Field", img);
     

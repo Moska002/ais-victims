@@ -187,19 +187,20 @@ dubins::is_dubins_touching(const DubinsCurve& curve, const clipper::PathsD& poly
     return collisions::is_path_touching(discretized_curve, polygons);
 }
 
-dubins::DubinsCurve
-dubins::dubins_shortest_path(DubinsPoint start, DubinsPoint finish, double Kmax) {
-    return dubins_shortest_path_without_intersections(start, finish, Kmax, {}, {});
+std::optional<dubins::DubinsCurve>
+dubins::shortest_path(DubinsPoint start, DubinsPoint finish, double Kmax) {
+    return shortest_path_without_intersections(start, finish, Kmax, {}, {});
 }
 
-dubins::DubinsCurve 
-dubins::dubins_shortest_path_without_intersections(
+std::optional<dubins::DubinsCurve>
+dubins::shortest_path_without_intersections(
     DubinsPoint start, DubinsPoint finish, double Kmax, 
     const clipper::PathD& boundaries, const clipper::PathsD& obstacles
 ) {
     auto [sc_th0, sc_thf, sc_Kmax, lambda_] = scaleToStandard(start, finish, Kmax);
 
-    std::optional<DubinsCurve> best_c;
+    std::optional<DubinsCurve> best_c = std::nullopt;
+
     double bestL = 1e12;
     double currL;
     double s1, s2, s3;
@@ -225,10 +226,10 @@ dubins::dubins_shortest_path_without_intersections(
 
     }
 
-    return *best_c;
+    return best_c;
 }
 
-std::vector<dubins::DubinsCurve>
+std::optional<std::vector<dubins::DubinsCurve>>
 dubins::multipoint_path(
     DubinsPoint start, DubinsPoint finish, const std::vector<clipper::PointD>& midpoints,
     double Kmax, int refine_iterations, int angle_subdivision
@@ -240,7 +241,7 @@ dubins::multipoint_path(
     );
 }
 
-std::vector<dubins::DubinsCurve>
+std::optional<std::vector<dubins::DubinsCurve>>
 dubins::multipoint_path_without_intersections(
     DubinsPoint start, DubinsPoint finish, const std::vector<clipper::PointD>& midpoints,
     double Kmax, const clipper::PathD& boundaries, const clipper::PathsD& obstacles,
@@ -302,14 +303,15 @@ dubins::multipoint_path_without_intersections(
                     headings[i - 1][k]
                 };
 
-                DubinsCurve curve =
-                    dubins_shortest_path_without_intersections(
+                auto curve =
+                    shortest_path_without_intersections(
                         from, to, Kmax, boundaries, obstacles
                     );
 
-                // TODO: No curve found
-
-                double cost = dp[i - 1][k] + curve.L();
+                double cost = std::numeric_limits<double>::max();
+                if (curve.has_value()) {
+                    cost = dp[i - 1][k] + (*curve).L();
+                }
 
                 if (cost < dp[i][j]) {
                     dp[i][j] = cost;
@@ -367,7 +369,7 @@ dubins::multipoint_path_without_intersections(
         };
 
         result.push_back(
-            dubins_shortest_path_without_intersections(
+            *shortest_path_without_intersections(
                 a, b, Kmax, boundaries, obstacles
             )
         );

@@ -113,17 +113,21 @@ constexpr PrimitiveFn get_primitive(const CurveTypes& type);
 constexpr std::tuple<double, double, double> get_k_values(const CurveTypes& type);
 
 bool is_dubins_touching(const DubinsCurve& curve, const clipper::PathsD& polygons);
-DubinsCurve dubins_shortest_path(DubinsPoint start, DubinsPoint finish, double Kmax);
-DubinsCurve dubins_shortest_path_without_intersections(DubinsPoint start, DubinsPoint finish, double Kmax,
+
+std::optional<dubins::DubinsCurve>
+shortest_path(DubinsPoint start, DubinsPoint finish, double Kmax);
+
+std::optional<dubins::DubinsCurve>
+shortest_path_without_intersections(DubinsPoint start, DubinsPoint finish, double Kmax,
     const clipper::PathD& boundaries, const clipper::PathsD& obstacles);
 
-std::vector<DubinsCurve>
+std::optional<std::vector<dubins::DubinsCurve>>
 multipoint_path(
     DubinsPoint start, DubinsPoint finish, const std::vector<clipper::PointD>& midpoints,
     double Kmax, int refine_iterations, int angle_subdivision
 );
 
-std::vector<DubinsCurve>
+std::optional<std::vector<dubins::DubinsCurve>>
 multipoint_path_without_intersections(
     DubinsPoint start, DubinsPoint finish, const std::vector<clipper::PointD>& midpoints,
     double Kmax, const clipper::PathD& boundaries, const clipper::PathsD& obstacles,
