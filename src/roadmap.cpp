@@ -280,11 +280,11 @@ int main(int argc, char* argv[]) {
     problem.build_approx_graph(key_points, roadmap);
     auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
     
-    cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
-    draw::drawVictimsProblem(problem, img);    
+    cv::Mat problem_img = cv::Mat::zeros(800, 800, CV_8UC3);
+    draw::drawVictimsProblem(problem, problem_img);
+    cv::imwrite("base.png", problem_img);
 
     // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0),cv::Scalar(255, 0, 0));
-    
     // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
     
     // Remove first, last and all contiguos duplicates
@@ -301,8 +301,8 @@ int main(int argc, char* argv[]) {
         cleared_path,
         problem.MAX_TRAJECTORY_CURVE, 10, 4
     );
-    if (paths.has_value())
-        draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 255, 255));
+    // if (paths.has_value())
+        // draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 255, 255));
 
     paths = dubins::multipoint_path_without_intersections(
         {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
@@ -311,8 +311,11 @@ int main(int argc, char* argv[]) {
         problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
         10, 4
     );
-    if (paths.has_value())
-        draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 0, 0));
+    if (paths.has_value()) {
+        cv::Mat curve = problem_img.clone();
+        draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
+        cv::imwrite("base_curve.png", curve);
+    }
 
     paths = dubins::multipoint_path_without_intersections(
         {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
@@ -321,12 +324,17 @@ int main(int argc, char* argv[]) {
         problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
         10, 4
     );
-    if (paths.has_value())
-        draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 0, 255));
+    if (paths.has_value()) {
+        cv::Mat curve = problem_img.clone();
+        draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
+        cv::imwrite("filtered_curve.png", curve);
+    }
     
-    cv::imshow("Field", img);
-    
+    /*
+    cv::imwrite("")
+    cv::imshow("Field", img); 
     cv::waitKey();
+    */
     
     ROS_INFO("%d", problem.exit_timeout);
 
