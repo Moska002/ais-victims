@@ -95,23 +95,19 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(d
     // U is Continuous (ordering variables)
     opti.set_domain(U, "real");
 
-    // --- (1) Path Cost Calculation (Moved up for TSP Objective) ---
-    casadi::MX path_cost = 0;
+    // --- Objective Function ---
+    // Maximize reward
+    casadi::MX reward = 0;
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 0; j < N; ++j) {
-            if (approx_graph[i][j].cost > 1e8) { // Handle disconnected edges
-                opti.subject_to(X(i, j) == 0);
-            } else {
-                path_cost += approx_graph[i][j].cost * X(i, j);
+            if (j > 0 && j < N-1) {
+                reward += victims[j].value * X(i, j);
             }
         }
     }
+    opti.minimize(-reward);
 
-    // --- (2) Objective Function ---
-    // Minimize total path cost (TSP)
-    opti.minimize(path_cost);
-
-    // --- (3) Start and End Constraints ---
+    // --- Start and End Constraints ---
     casadi::MX start_outgoing = 0;
     casadi::MX goal_incoming = 0;
     for (size_t i = 0; i < N; ++i) {
@@ -128,22 +124,35 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(d
     opti.subject_to(start_outgoing == 1);
     opti.subject_to(goal_incoming == 1);
 
-    // --- (4) Flow Conservation & Visit Once ---
+    // --- Flow Conservation & Visit ---
     for (size_t k = 1; k < N - 1; ++k) {
         casadi::MX inflow = 0;
         casadi::MX outflow = 0;
-        for (size_t i = 0; i < N - 1; ++i) inflow += X(i, k);
-        for (size_t j = 1; j < N; ++j) outflow += X(k, j);
 
-        opti.subject_to(inflow == outflow);
-        opti.subject_to(inflow == 1); // Must visit (TSP)
+        for (size_t i = 0; i < N - 1; ++i)
+            inflow += X(i, k);
+
+        for (size_t j = 1; j < N; ++j)
+            outflow += X(k, j);
+
+        opti.subject_to(inflow == outflow);  // flow conservation
+        opti.subject_to(inflow <= 1);        // optional visit
     }
 
-    // --- (5) Budget Constraint ---
-    // REMOVED for TSP
-    opti.subject_to(path_cost <= max_cost); // Example budget - REMOVED for TSP
+    // --- Budget Constraint ---
+    casadi::MX path_cost = 0;
+    for (size_t i = 0; i < N; ++i) {
+        for (size_t j = 0; j < N; ++j) {
+            if (approx_graph[i][j].cost > 1e8) { // Handle disconnected edges
+                opti.subject_to(X(i, j) == 0);
+            } else {
+                path_cost += approx_graph[i][j].cost * X(i, j);
+            }
+        }
+    }
+    opti.subject_to(path_cost <= max_cost);
 
-    // --- (5) MTZ Subtour Elimination ---
+    // --- MTZ Subtour Elimination ---
     // Bounds: 2 <= U_i <= N for victims
     for (size_t i = 1; i < N - 1; ++i) {
         opti.subject_to(U(i) >= 2);
@@ -159,7 +168,7 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(d
         }
     }
 
-   // --- (6) Solver Setup ---
+   // --- Solver Setup ---
     casadi::Dict casadi_opts; 
     casadi::Dict bonmin_opts; 
 
@@ -180,15 +189,6 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(d
     try {
         casadi::OptiSol sol = opti.solve();
         ROS_INFO("Optimization Successful!");
-
-    // Log chosen path for debugging
-    //    for(size_t i=0; i<N; ++i) {
-    //        for(size_t j=0; j<N; ++j) {
-    //            if (double(sol.value(X(i, j))) > 0.5) {
-    //                ROS_INFO("Edge chosen: %zu -> %zu", i, j);
-    //            }
-    //        }
-    //    }
 
         size_t i = 0;
         while (i != N - 1) {
