@@ -2,6 +2,7 @@
 #include <ais-victims/dubins.hpp>
 #include <ais-victims/collisions.hpp>
 
+#include <cmath>
 #include <optional>
 
 std::tuple<double, double, double, double>
@@ -163,6 +164,46 @@ dubins::DubinsArc::circline(double s, dubins::DubinsPoint start, double k) {
     double y = std::get<1>(start) + s * sinc(k*s/2.0) * std::sin(std::get<2>(start) + k*s/2.0);
     double th = mod2pi(std::get<2>(start) + k*s);
     return {x, y, th};
+}
+
+dubins::RefTuple
+dubins::DubinsCurve::dubins_to_ref(double v_max, double dt) const {
+    double t1 = a1.L / v_max;
+    double t2 = (a1.L + a2.L) / v_max;
+    double tf = L() / v_max;
+
+    std::vector<double> x_ref;
+    std::vector<double> y_ref;
+    std::vector<double> t_ref;
+    std::vector<double> v_ref;
+    std::vector<double> o_ref;
+    
+    // Unicycle 
+    double x = std::get<0>(a1.start), y = std::get<1>(a1.start), theta = std::get<2>(a1.start);
+    double t = .0;
+    while (t <= tf + 1e-12) {
+        double o_curr = .0;
+        if ( t < t1) {
+            o_curr = this->a1.k * v_max;
+        } else if ( t < t2) {
+            o_curr = this->a2.k * v_max;
+        } else {
+            o_curr = this->a3.k * v_max;
+        }
+
+        x += v_max * dt * sinc(o_curr * dt / 2) * std::cos(theta + o_curr * dt / 2);
+        y += v_max * dt * sinc(o_curr * dt / 2) * std::sin(theta + o_curr * dt / 2);
+        theta += o_curr * dt;
+        t += dt;
+
+        x_ref.push_back(x);
+        y_ref.push_back(y);
+        t_ref.push_back(theta);
+        o_ref.push_back(o_curr);
+        v_ref.push_back(v_max);   
+    }
+
+    return {x_ref, y_ref, t_ref, v_ref, o_ref};
 }
 
 clipper::PathD 

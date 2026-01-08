@@ -1,8 +1,6 @@
 
 #include <ais-victims/roadmap.hpp>
-#include <ais-victims/draw.hpp>
 #include <ais-victims/dubins.hpp>
-#include <ais-victims/prm.hpp>
 #include <ais-victims/utils.hpp>
 
 #include <std_msgs/Int32.h> 
@@ -13,8 +11,6 @@
 #include <obstacles_msgs/ObstacleArrayMsg.h>
 #include <obstacles_msgs/ObstacleMsg.h>
 
-#include <tf2/LinearMath/Quaternion.h>
-#include <tf2/LinearMath/Matrix3x3.h>
 #include <tuple>
 #include <algorithm>
 
@@ -249,94 +245,4 @@ VictimsProblem::filter_path(const clipper::PathD& src, const std::vector<clipper
     }
 
     return ans;
-}
-    
-
-int main(int argc, char* argv[]) {
-
-    ros::init(argc, argv, "roadmap_node");
-    ros::NodeHandle nh;
-
-    ROS_INFO("--- START ---");
-    VictimsProblem problem;
-    PRM roadmap(500, 10, euclidean_distance);
-    
-    ros::Duration(1.0).sleep();
-    if ( argc < 2 ) {
-        ROS_ERROR("Missing cost value");
-        return 1;
-    }
-    double max_cost = std::stod(argv[1]);
-    problem.initialize(nh);
-    
-    std::vector<clipper::PointD> key_points = {};
-    key_points.push_back(problem.start_gate.position);
-    for (const auto& v : problem.victims) {
-        key_points.push_back(v.position);
-    }
-    key_points.push_back(problem.exit_gate.position);
-
-    roadmap.create(problem.borders, problem.obstacles, key_points);
-    problem.build_approx_graph(key_points, roadmap);
-    auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
-    
-    cv::Mat problem_img = cv::Mat::zeros(800, 800, CV_8UC3);
-    draw::drawVictimsProblem(problem, problem_img);
-    cv::imwrite("base.png", problem_img);
-
-    // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0),cv::Scalar(255, 0, 0));
-    // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
-    
-    // Remove first, last and all contiguos duplicates
-    clipper::PathD cleared_path{};
-    for (size_t i = 1; i < final_path.size() - 1; ++i) {
-        if (final_path[i-1] != final_path[i]) {
-            cleared_path.push_back(final_path[i]);
-        }
-    }
-
-    auto paths = dubins::multipoint_path(
-        {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
-        {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
-        cleared_path,
-        problem.MAX_TRAJECTORY_CURVE, 10, 4
-    );
-    // if (paths.has_value())
-        // draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 255, 255));
-
-    paths = dubins::multipoint_path_without_intersections(
-        {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
-        {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
-        cleared_path,
-        problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
-        10, 4
-    );
-    if (paths.has_value()) {
-        cv::Mat curve = problem_img.clone();
-        draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
-        cv::imwrite("base_curve.png", curve);
-    }
-
-    paths = dubins::multipoint_path_without_intersections(
-        {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
-        {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
-        problem.filter_path(cleared_path, key_points),
-        problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
-        10, 4
-    );
-    if (paths.has_value()) {
-        cv::Mat curve = problem_img.clone();
-        draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
-        cv::imwrite("filtered_curve.png", curve);
-    }
-    
-    /*
-    cv::imwrite("")
-    cv::imshow("Field", img); 
-    cv::waitKey();
-    */
-    
-    ROS_INFO("%d", problem.exit_timeout);
-
-    ros::spin();
 }

@@ -32,7 +32,7 @@ include_directories(
   ${OpenCV_INCLUDE_DIRS}
 )
 
-add_executable(roadmap 
+add_executable(roadmap src/main.cpp
   src/roadmap.cpp src/draw.cpp src/dubins.cpp
   src/prm.cpp
 )

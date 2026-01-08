@@ -53,6 +53,8 @@ public:
 };
 
 // ----------------- Dubins Curve -----------------
+using RefTuple = std::tuple<std::vector<double>, std::vector<double>, std::vector<double>, std::vector<double>, std::vector<double>>;
+
 class DubinsCurve {
 public:
     DubinsArc a1, a2, a3;
@@ -69,6 +71,7 @@ public:
         return a1.L + a2.L + a3.L;
     }
 
+    RefTuple dubins_to_ref(double v_max, double dt) const;
     clipper::PathD dubins_to_path(int pts_per_arc) const;
 };
 
