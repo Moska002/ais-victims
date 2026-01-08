@@ -72,7 +72,8 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     exit_timeout = utils::get_from_topic<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
 
 }
-std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph() {
+
+std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(double max_cost) {
     size_t N = approx_graph.size();
     // if (N < 2) return; // Need at least start and end
 
@@ -140,7 +141,7 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph()
 
     // --- (5) Budget Constraint ---
     // REMOVED for TSP
-    // opti.subject_to(path_cost <= 69.0); // Example budget - REMOVED for TSP
+    opti.subject_to(path_cost <= max_cost); // Example budget - REMOVED for TSP
 
     // --- (5) MTZ Subtour Elimination ---
     // Bounds: 2 <= U_i <= N for victims
@@ -255,11 +256,17 @@ int main(int argc, char* argv[]) {
 
     ros::init(argc, argv, "roadmap_node");
     ros::NodeHandle nh;
+
     ROS_INFO("--- START ---");
     VictimsProblem problem;
     PRM roadmap(500, 10, euclidean_distance);
     
     ros::Duration(1.0).sleep();
+    if ( argc < 2 ) {
+        ROS_ERROR("Missing cost value");
+        return 1;
+    }
+    double max_cost = std::stod(argv[1]);
     problem.initialize(nh);
     
     std::vector<clipper::PointD> key_points = {};
@@ -271,71 +278,21 @@ int main(int argc, char* argv[]) {
 
     roadmap.create(problem.borders, problem.obstacles, key_points);
     problem.build_approx_graph(key_points, roadmap);
-    auto [final_path, sequence] = problem.solve_approx_graph();
+    auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
     
     cv::Mat img = cv::Mat::zeros(800, 800, CV_8UC3);
     draw::drawVictimsProblem(problem, img);    
 
     // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0),cv::Scalar(255, 0, 0));
     
-    // draw::drawCircle({0, 0}, 4 / problem.MAX_TRAJECTORY_CURVE, img, cv::Scalar(255, 255, 255));
-    
     // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
-
-    /*
-    // Draw arrival arrows
-    if (sequence.size() > 1) {
-        for (size_t k = 1; k < sequence.size(); ++k) {
-            int prev_idx = sequence[k-1];
-            int curr_idx = sequence[k];
-            
-            // Reconstruct the segment effectively (or check if it's empty)
-            // We just need the direction from the last few points of the path between prev and curr.
-            // approx_graph[prev][curr] holds the path.
-            auto segment = problem.approx_graph[prev_idx][curr_idx].path;
-            if (segment.empty()) continue; // Should not happen if connected
-
-            if (prev_idx > curr_idx) {
-                std::reverse(segment.begin(), segment.end());
-            }
-
-            // Get last few points to determine arrival angle
-            if (segment.size() >= 2) {
-                auto p_end = segment.back(); 
-                auto p_before = segment[segment.size() - 2];
-                double angle = std::atan2(p_end.y - p_before.y, p_end.x - p_before.x);
-                
-                // We want the arrow TIP to be at p_end (which is key_points[curr_idx])
-                // draw::drawArrow draws FROM origin with length.
-                // So origin should be p_end - length * vector
-                double arrow_len = 1.0;
-                clipper::PointD origin = {
-                    p_end.x - arrow_len * cos(angle),
-                    p_end.y - arrow_len * sin(angle)
-                };
-
-                draw::drawArrow(origin, angle, arrow_len, img, cv::Scalar(0, 255, 255));
-            }
-        }
-    }
-    */
-
-    for (const auto& p : final_path) {
-        ROS_INFO("%f %f", p.x, p.y);
-    }
     
-    ROS_INFO("---");
-
     // Remove first, last and all contiguos duplicates
     clipper::PathD cleared_path{};
     for (size_t i = 1; i < final_path.size() - 1; ++i) {
         if (final_path[i-1] != final_path[i]) {
             cleared_path.push_back(final_path[i]);
         }
-    }
-
-    for (const auto& p : cleared_path) {
-        ROS_INFO("%f %f", p.x, p.y);
     }
 
     auto paths = dubins::multipoint_path(
