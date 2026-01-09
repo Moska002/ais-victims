@@ -33,7 +33,7 @@ public:
 private:
     
     // Scaling factor for converting double to int coordinates
-    static constexpr double SCALE_FACTOR = 1000.0;
+    static constexpr double SCALE_FACTOR = 1e6;
     
     // Convert clipper point to boost point
     BoostPoint to_boost_point(const clipper::PointD& p) const;
@@ -44,13 +44,12 @@ private:
     // Extract obstacle segments from paths
     std::vector<BoostSegment> extract_segments(const clipper::PathsD& obstacles) const;
     
-    // Build the Voronoi diagram
-    VoronoiDiagram build_voronoi(const std::vector<BoostSegment>& segments) const;
-    
     // Extract valid Voronoi edges and create graph
     void extract_voronoi_edges(const VoronoiDiagram& vd, 
                                const clipper::PathD& boundaries,
                                const clipper::PathsD& obstacles);
+
+    clipper::PointD get_voronoi_midpoint(const VoronoiDiagram::edge_type& edge) const;
     
     // Check if a point is inside the boundaries
     bool is_inside_boundaries(const clipper::PointD& point, 

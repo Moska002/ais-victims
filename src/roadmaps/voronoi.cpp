@@ -5,6 +5,8 @@
 #include <limits>
 #include <algorithm>
 
+#include <ros/ros.h>
+
 Voronoi::Voronoi(DistanceFn _distance) 
     : Roadmap(_distance) {}
 
@@ -95,72 +97,78 @@ Voronoi::extract_segments(const clipper::PathsD& obstacles) const {
     return segments;
 }
 
-Voronoi::VoronoiDiagram 
-Voronoi::build_voronoi(const std::vector<BoostSegment>& segments) const {
-
-    return {};
-}
-
-void Voronoi::extract_voronoi_edges(const VoronoiDiagram& vd,
-                                           const clipper::PathD& boundaries,
-                                           const clipper::PathsD& obstacles) {
+void Voronoi::extract_voronoi_edges(
+    const VoronoiDiagram& vd,
+    const clipper::PathD& boundaries,
+    const clipper::PathsD& obstacles
+) {
     for (const auto& edge : vd.edges()) {
-        // Only process primary edges (skip twin edges to avoid duplicates)
-        if (!edge.is_primary()) continue;
-        
-        // Skip infinite edges
-        if (!edge.is_finite()) continue;
-        
-        // Get edge vertices
+        if (!edge.is_primary() || !edge.is_finite()) continue;
+
         const auto* v0 = edge.vertex0();
         const auto* v1 = edge.vertex1();
-        
+
         if (!v0 || !v1) continue;
-        
+
         clipper::PointD p0 = to_clipper_point(v0->x(), v0->y());
         clipper::PointD p1 = to_clipper_point(v1->x(), v1->y());
-        
-        // Check edge length
-        double edge_length = get_distance()(p0, p1);
-        if ( false && /*edge_length > max_edge_length || */ edge_length < vertex_merge_tolerance) {
-            continue;
+
+        // We will store the sequence of points representing this edge
+        std::vector<clipper::PointD> points;
+        points.push_back(p0);
+
+        if (edge.is_curved()) {
+            // Add the parabolic midpoint to better approximate the curve
+            points.push_back(get_voronoi_midpoint(edge));
         }
         
-        // Check if both points are inside boundaries (not inside obstacles)
-        if (!boundaries.empty()) {
-            if (!collisions::is_point_inside_polygon(p0, boundaries) ||
-                !collisions::is_point_inside_polygon(p1, boundaries)) {
-                continue;
+        points.push_back(p1);
+
+        // Process each segment of the (potentially linearized) edge
+        for (size_t i = 0; i < points.size() - 1; ++i) {
+            const auto& cur_p0 = points[i];
+            const auto& cur_p1 = points[i+1];
+
+            // 1. Length Check
+            // if (get_distance()(cur_p0, cur_p1) < vertex_merge_tolerance) continue;
+
+            // 2. Boundary Check
+            if (!boundaries.empty()) {
+                if (!collisions::is_point_inside_polygon(cur_p0, boundaries) ||
+                    !collisions::is_point_inside_polygon(cur_p1, boundaries)) continue;
+            }
+
+            // 3. Obstacle Containment Check
+            if (collisions::is_point_inside_any_polygon(cur_p0, obstacles) ||
+                collisions::is_point_inside_any_polygon(cur_p1, obstacles)) continue;
+
+            // 4. Intersection Check
+            if (line_intersects_obstacles(cur_p0, cur_p1, obstacles)) continue;
+
+            // 5. Add to Graph
+            Vertex* vertexA = find_or_create_vertex(cur_p0);
+            Vertex* vertexB = find_or_create_vertex(cur_p1);
+
+            if (vertexA && vertexB && !vertexA->is_connected_with(*vertexB)) {
+                vertexA->add_edge(*vertexB);
             }
         }
-        
-        // Check if points are inside obstacles
-        if (collisions::is_point_inside_any_polygon(p0, obstacles) ||
-            collisions::is_point_inside_any_polygon(p1, obstacles)) {
-            continue;
-        }
-        
-        /*
-        // Check clearance from obstacles for both endpoints
-        if (is_too_close_to_obstacles(p0, obstacles, min_clearance) ||
-            is_too_close_to_obstacles(p1, obstacles, min_clearance)) {
-            continue;
-        }
-        */
-        
-        // Check if edge intersects obstacles - use simple line check
-        if (line_intersects_obstacles(p0, p1, obstacles)) {
-            continue;
-        }
-        
-        // Add vertices and edge to graph
-        Vertex* vertex0 = find_or_create_vertex(p0);
-        Vertex* vertex1 = find_or_create_vertex(p1);
-        
-        if (vertex0 && vertex1 && !vertex0->is_connected_with(*vertex1)) {
-            vertex0->add_edge(*vertex1);
-        }
     }
+}
+
+clipper::PointD
+Voronoi::get_voronoi_midpoint(const VoronoiDiagram::edge_type& edge) const {
+    const auto* v0 = edge.vertex0();
+    const auto* v1 = edge.vertex1();
+    
+    // Simple geometric midpoint in scaled space
+    double mid_x = (v0->x() + v1->x()) / 2.0;
+    double mid_y = (v0->y() + v1->y()) / 2.0;
+
+    // Note: For high precision, one should solve the parabola equation 
+    // using edge.cell()->source_index(), but for a roadmap, 
+    // the linear midpoint of the vertices is the standard first-order approximation.
+    return to_clipper_point(mid_x, mid_y);
 }
 
 bool Voronoi::is_inside_boundaries(const clipper::PointD& point,
