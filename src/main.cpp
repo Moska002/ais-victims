@@ -10,8 +10,11 @@
 #include <ais-victims/problem.hpp>
 #include <ais-victims/draw.hpp>
 #include <ais-victims/dubins.hpp>
-#include <ais-victims/prm.hpp>
 #include <ais-victims/utils.hpp>
+
+#include <ais-victims/roadmap.hpp>
+#include <ais-victims/prm.hpp>
+#include <ais-victims/voronoi.hpp>
 
 nav_msgs::Path buildRVizPath(
     const std::vector<dubins::DubinsCurve>& path, double v_max, double dt
@@ -108,13 +111,23 @@ int main(int argc, char* argv[]) {
     }
     key_points.push_back(problem.exit_gate.position);
 
-    roadmap.create(problem.borders, problem.obstacles, key_points);
-    problem.build_approx_graph(key_points, roadmap);
-    auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
-    
     cv::Mat problem_img = cv::Mat::zeros(800, 800, CV_8UC3);
     draw::drawVictimsProblem(problem, problem_img);
     cv::imwrite("base.png", problem_img);
+
+    cv::Mat v_img = problem_img.clone();
+    Voronoi v(euclidean_distance);
+    v.create(problem.borders, problem.obstacles);
+    draw::drawRoadmap(v, v_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
+    cv::imwrite("voronoi.png", v_img);
+
+    cv::Mat p_img = problem_img.clone();
+    roadmap.create(problem.borders, problem.obstacles, key_points);
+    draw::drawRoadmap(roadmap, p_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
+    cv::imwrite("prm.png", p_img);
+
+    problem.build_approx_graph(key_points, roadmap);
+    auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
 
     // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0),cv::Scalar(255, 0, 0));
     // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
@@ -163,7 +176,8 @@ int main(int argc, char* argv[]) {
     }
 
     rviz_pub.publish(buildRVizPath(*paths, 0.5, 0.001));
+    /*
     std::thread t{publishPath, std::cref(*paths), 0.5, 0.001, std::ref(ref_pub)};
-    
     t.join();
+    */
 }
