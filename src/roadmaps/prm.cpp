@@ -1,6 +1,5 @@
 #include <ais-victims/prm.hpp>
 
-#include <random>
 #include <unordered_map>
 
 #include <ais-victims/collisions.hpp>
@@ -76,9 +75,8 @@ PRM::sample_vertex(const clipper::PathD& boundaries, const clipper::PathsD& obst
         min_y = std::min(min_y, p.y);
         max_y = std::max(max_y, p.y);
     }
+
     //Random generation point
-    std::random_device rd;
-    std::mt19937 gen(rd());
     std::uniform_real_distribution<double> x(min_x, max_x);
     std::uniform_real_distribution<double> y(min_y, max_y);
 

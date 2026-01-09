@@ -1,5 +1,6 @@
 #include <thread>
 #include <ros/ros.h>
+#include <iostream>
 
 #include <tf2/LinearMath/Quaternion.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.h>
@@ -12,6 +13,7 @@
 #include <ais-victims/dubins.hpp>
 #include <ais-victims/utils.hpp>
 
+#include <ais-victims/collisions.hpp>
 #include <ais-victims/roadmap.hpp>
 #include <ais-victims/prm.hpp>
 #include <ais-victims/voronoi.hpp>
@@ -88,8 +90,14 @@ void publishPath(const std::vector<dubins::DubinsCurve>& path, double v_max, dou
 int main(int argc, char* argv[]) {
     ros::init(argc, argv, "roadmap_node");
     ros::NodeHandle nh;
-
     ROS_INFO("--- START ---");
+    
+    if ( argc < 2 ) {
+        ROS_ERROR("Missing cost value");
+        return 1;
+    }
+    double max_cost = std::stod(argv[1]);
+    
     ros::Publisher ref_pub  = nh.advertise<loco_planning::Reference>("/limo0/ref", 10);
     ros::Publisher rviz_pub = nh.advertise<nav_msgs::Path>("/path", 1, true);
 
@@ -97,11 +105,8 @@ int main(int argc, char* argv[]) {
     PRM roadmap(500, 10, euclidean_distance);
     
     ros::Duration(1.0).sleep();
-    if ( argc < 2 ) {
-        ROS_ERROR("Missing cost value");
-        return 1;
-    }
-    double max_cost = std::stod(argv[1]);
+
+    ROS_INFO("Initializing problem");
     problem.initialize(nh);
     
     std::vector<clipper::PointD> key_points = {};
@@ -115,17 +120,20 @@ int main(int argc, char* argv[]) {
     draw::drawVictimsProblem(problem, problem_img);
     cv::imwrite("base.png", problem_img);
 
+    ROS_INFO("Constructing Voronoi roadmap");
     cv::Mat v_img = problem_img.clone();
     Voronoi v(euclidean_distance);
     v.create(problem.borders, problem.obstacles);
     draw::drawRoadmap(v, v_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
     cv::imwrite("voronoi.png", v_img);
 
+    ROS_INFO("Constructing PRM roadmap");
     cv::Mat p_img = problem_img.clone();
     roadmap.create(problem.borders, problem.obstacles, key_points);
     draw::drawRoadmap(roadmap, p_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
     cv::imwrite("prm.png", p_img);
 
+    ROS_INFO("Building and solving Orienteering problem");
     problem.build_approx_graph(key_points, roadmap);
     auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
 
@@ -140,16 +148,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    auto paths = dubins::multipoint_path(
-        {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
-        {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
-        cleared_path,
-        problem.MAX_TRAJECTORY_CURVE, 10, 4
-    );
-    // if (paths.has_value())
-        // draw::drawDubinsCurves(*paths, img, cv::Scalar(255, 255, 255));
-
-    paths = dubins::multipoint_path_without_intersections(
+    auto paths = dubins::multipoint_path_without_intersections(
         {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
         {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
         cleared_path,

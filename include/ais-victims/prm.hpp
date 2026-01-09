@@ -3,6 +3,7 @@
 #include <ais-victims/roadmap.hpp>
 
 #include <tuple>
+#include <random>
 
 #include <clipper2/clipper.h>
 
@@ -18,13 +19,14 @@ public:
     
     PRM(
         int _n, int _k, DistanceFn _distance
-    ) : Roadmap(_distance), n(_n), k(_k) { }
+    ) : Roadmap(_distance), n(_n), k(_k), gen(std::random_device{}()) { }
 
     void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles) override;
     void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, const std::vector<clipper::PointD>& key_points) override;
     const std::vector<Vertex>& get_nodes() const { return nodes; }
 private:
     int n, k;
+    std::mt19937 gen;
     
     void add_node(Vertex v);
     void add_node(clipper::PointD coord);

@@ -8,9 +8,22 @@ namespace collisions {
 
 inline bool
 is_point_inside_polygon(const clipper::PointD& point, const clipper::PathD& polygon) {
-    auto res = clipper::PointInPolygon(point, polygon);
-    return res == clipper::PointInPolygonResult::IsInside ||
-           res == clipper::PointInPolygonResult::IsOn;
+    // Use ray casting algorithm instead of Clipper's built-in
+    int n = polygon.size();
+    bool inside = false;
+    
+    double px = point.x, py = point.y;
+    
+    for (int i = 0, j = n - 1; i < n; j = i++) {
+        double xi = polygon[i].x, yi = polygon[i].y;
+        double xj = polygon[j].x, yj = polygon[j].y;
+        
+        bool intersect = ((yi > py) != (yj > py)) &&
+                        (px < (xj - xi) * (py - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+    }
+    
+    return inside;
 }
 
 inline bool
@@ -77,8 +90,8 @@ is_path_viable(
         return false;
     }
 
-    if (borders.empty()) {
-        return !is_path_touching(curve, obstacles);
+    if (!borders.empty()) {
+        return is_path_completely_inside(curve, borders);
     }
 
     return true;

@@ -170,7 +170,7 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(d
 
     // Pass options directly. Bonmin knows these names.
     bonmin_opts["milp_strategy"] = "solve_to_optimality";
-    bonmin_opts["print_level"] = 5; 
+    // bonmin_opts["print_level"] = 5; 
 
     // If you need to silence the inner solver (Ipopt), 
     // use this specific key that Bonmin maps to Ipopt's print_level
