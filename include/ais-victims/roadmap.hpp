@@ -1,52 +1,38 @@
 #pragma once
 
-#include <ais-victims/prm.hpp>
+#include <tuple>
 
-#include <ros/ros.h>
-
-#include <opencv2/opencv.hpp>
 #include <clipper2/clipper.h>
-
-#include <vector>
 
 namespace clipper = Clipper2Lib;
 
-struct PositionAndAngle {
-    clipper::PointD position;
-    double angle;
-};
+clipper::PathD make_segment(const clipper::PointD& a, const clipper::PointD& b);
+double euclidean_distance(const clipper::PointD& a, const clipper::PointD& b);
 
-struct Victim {
-    clipper::PointD position;
-    int value;
-};
-
-struct PathWithCost {
-    clipper::PathD path;
-    double cost;
-};
-
-class VictimsProblem {
+class Vertex {
 public:
-    PositionAndAngle start_gate, exit_gate;
-    clipper::PathD borders;
-    clipper::PathsD obstacles;
-    std::vector<Victim> victims;
-    int exit_timeout;
+    clipper::PointD coord;
+    std::vector<Vertex*> edges;
 
-    std::vector<std::vector<PathWithCost>> approx_graph;
+    Vertex(double x, double y);
+    Vertex(clipper::PointD coord);
 
-    void initialize(ros::NodeHandle& nh);
-    void build_approx_graph(const std::vector<clipper::PointD>& points, const PRM& roadmap);
-    std::pair<clipper::PathD, std::vector<int>> solve_approx_graph(double max_cost);
-    clipper::PathD filter_path(const clipper::PathD& src, const std::vector<clipper::PointD>& key_points);
+    void add_edge(Vertex& v);
+    bool is_connected_with(const Vertex& q) const;
+    const std::vector<Vertex*>& get_neighbors() const { return edges; }
+};
+
+class Roadmap {
+public:
+    std::vector<Vertex> nodes;
+
+    Roadmap() = default;
+    virtual ~Roadmap() = default;
+
+    virtual void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles) = 0;
+    virtual void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, const std::vector<clipper::PointD>& key_points) = 0;
+    const std::vector<Vertex>& get_nodes() const { return nodes; }
     
-    // https://github.com/agilexrobotics/limo-doc/blob/master/Limo%20user%20manual(EN).md
-    const double ACK_TURNING_RADIUS{0.4}; 
-    const double MAX_TRAJECTORY_CURVE = 1 / ACK_TURNING_RADIUS;
-    const double ROBOT_OFFSET{0.35};
-private:
-    const ros::Duration TIMEOUT{10.0};
-    const int APPROX_SIDES{64};
-
+    virtual std::tuple<clipper::PathD, double>
+    dijkstra(const clipper::PointD& start, const clipper::PointD& goal) const = 0;
 };

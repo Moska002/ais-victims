@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ais-victims/roadmap.hpp>
+
 #include <tuple>
 
 #include <clipper2/clipper.h>
@@ -9,35 +11,22 @@ namespace clipper = Clipper2Lib;
 clipper::PathD make_segment(const clipper::PointD& a, const clipper::PointD& b);
 double euclidean_distance(const clipper::PointD& a, const clipper::PointD& b);
 
-class Vertex {
-public:
-    clipper::PointD coord;
-    std::vector<Vertex*> edges;
-
-    Vertex(double x, double y);
-    Vertex(clipper::PointD coord);
-
-    void add_edge(Vertex& v);
-    bool is_connected_with(const Vertex& q) const;
-    const std::vector<Vertex*>& get_neighbors() const { return edges; }
-};
-
-class PRM {
+class PRM : public Roadmap {
 public:
     using DistanceFn = std::function<double(const clipper::PointD&, const clipper::PointD&)>;
 
-    std::vector<Vertex> nodes;
+    using Roadmap::nodes;
     
     PRM(
         int _n, int _k, DistanceFn _distance
     ) : n(_n), k(_k), distance(_distance) { }
 
-    void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles);
-    void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, const std::vector<clipper::PointD>& key_points);
+    void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles) override;
+    void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, const std::vector<clipper::PointD>& key_points) override;
     const std::vector<Vertex>& get_nodes() const { return nodes; }
     
     std::tuple<clipper::PathD, double>
-    dijkstra(const clipper::PointD& start, const clipper::PointD& goal) const;
+    dijkstra(const clipper::PointD& start, const clipper::PointD& goal) const override;
 private:
     int n, k;
     DistanceFn distance;

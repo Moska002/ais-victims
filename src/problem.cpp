@@ -1,5 +1,5 @@
 
-#include <ais-victims/roadmap.hpp>
+#include <ais-victims/problem.hpp>
 #include <ais-victims/dubins.hpp>
 #include <ais-victims/utils.hpp>
 
@@ -211,7 +211,7 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(d
 }
 
 void
-VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, const PRM& roadmap) {
+VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, const Roadmap& roadmap) {
     approx_graph.resize( points.size() );
 
     for (size_t i = 0; i < points.size(); ++i) {

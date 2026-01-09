@@ -34,13 +34,13 @@ draw::drawVictimsProblem(const VictimsProblem& problem, cv::Mat& img) {
 }
 
 void 
-draw::drawPRM(const PRM& prm, cv::Mat& img,
+draw::drawRoadmap(const Roadmap& roadmap, cv::Mat& img,
     const cv::Scalar& point_color, const cv::Scalar& edge_color
 ) {
     using CanonicalEdge = std::tuple<double, double, double, double>;
     std::set<CanonicalEdge> drawn_edges;
     
-    for (const auto& v : prm.get_nodes()) {
+    for (const auto& v : roadmap.get_nodes()) {
         draw::drawPoint(v.coord, img, point_color); 
 
         for (const auto& neighbor_ptr : v.get_neighbors()) { 

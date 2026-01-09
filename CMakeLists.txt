@@ -32,18 +32,18 @@ include_directories(
   ${OpenCV_INCLUDE_DIRS}
 )
 
-add_executable(roadmap src/main.cpp
-  src/roadmap.cpp src/draw.cpp src/dubins.cpp
-  src/prm.cpp
+add_executable(roadmaps  src/main.cpp
+  src/problem.cpp src/draw.cpp src/dubins.cpp
+  src/roadmaps/roadmap.cpp src/roadmaps/prm.cpp src/roadmaps/voronoi.cpp
 )
 
-target_include_directories(roadmap PRIVATE
+target_include_directories(roadmaps PRIVATE
   ${catkin_INCLUDE_DIRS}
   /usr/include/coin
   external/clipper2
 )
 
-target_link_libraries(roadmap 
+target_link_libraries(roadmaps 
 PUBLIC
   ${catkin_LIBRARIES}   # for ROS
   ${OpenCV_LIBS}        # link OpenCV
@@ -60,6 +60,6 @@ install(DIRECTORY launch/
   DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION}/launch
   PATTERN ".svn" EXCLUDE)
 
-install(TARGETS roadmap
+install(TARGETS roadmaps
   RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )

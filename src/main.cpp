@@ -7,7 +7,7 @@
 #include <nav_msgs/Path.h>
 #include <loco_planning/Reference.h>
 
-#include <ais-victims/roadmap.hpp>
+#include <ais-victims/problem.hpp>
 #include <ais-victims/draw.hpp>
 #include <ais-victims/dubins.hpp>
 #include <ais-victims/prm.hpp>
