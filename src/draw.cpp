@@ -41,7 +41,7 @@ draw::drawRoadmap(const Roadmap& roadmap, cv::Mat& img,
     std::set<CanonicalEdge> drawn_edges;
     
     for (const auto& v : roadmap.get_nodes()) {
-        draw::drawPoint(v.coord, img, point_color); 
+        // draw::drawPoint(v.coord, img, point_color); 
 
         for (const auto& neighbor_ptr : v.get_neighbors()) { 
             clipper::PointD q_coord = neighbor_ptr->coord;
@@ -63,6 +63,10 @@ draw::drawRoadmap(const Roadmap& roadmap, cv::Mat& img,
                 drawn_edges.insert(current_edge);
             }
         }
+    }
+
+    for (const auto& v : roadmap.get_nodes()) {
+        draw::drawPoint(v.coord, img, point_color); 
     }
 }
 
