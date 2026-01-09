@@ -24,15 +24,20 @@ public:
 
 class Roadmap {
 public:
+    using DistanceFn = std::function<double(const clipper::PointD&, const clipper::PointD&)>;
+
     std::vector<Vertex> nodes;
 
-    Roadmap() = default;
+    Roadmap(DistanceFn _distance) : distance(_distance) {};
     virtual ~Roadmap() = default;
 
     virtual void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles) = 0;
     virtual void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, const std::vector<clipper::PointD>& key_points) = 0;
     const std::vector<Vertex>& get_nodes() const { return nodes; }
+    const DistanceFn& get_distance() const { return distance; }
     
-    virtual std::tuple<clipper::PathD, double>
-    dijkstra(const clipper::PointD& start, const clipper::PointD& goal) const = 0;
+    std::tuple<clipper::PathD, double>
+    dijkstra(const clipper::PointD& start, const clipper::PointD& goal) const;
+private:
+    DistanceFn distance;
 };
