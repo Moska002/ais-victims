@@ -69,9 +69,9 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
 
 }
 
-std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(double max_cost) {
+std::pair<clipper::PathD, std::vector<int>>
+VictimsProblem::solve_approx_graph(double max_cost) {
     size_t N = approx_graph.size();
-    // if (N < 2) return; // Need at least start and end
 
     casadi::Opti opti = casadi::Opti();
 
@@ -149,6 +149,8 @@ std::pair<clipper::PathD, std::vector<int>> VictimsProblem::solve_approx_graph(d
     opti.subject_to(path_cost <= max_cost);
 
     // --- MTZ Subtour Elimination ---
+    opti.subject_to(U(0) == 1);
+    opti.subject_to(U(N - 1) == N);
     // Bounds: 2 <= U_i <= N for victims
     for (size_t i = 1; i < N - 1; ++i) {
         opti.subject_to(U(i) >= 2);
