@@ -1,6 +1,7 @@
 
 #include <ais-victims/problem.hpp>
 #include <ais-victims/dubins.hpp>
+#include <ais-victims/collisions.hpp>
 #include <ais-victims/utils.hpp>
 
 #include <std_msgs/Int32.h> 
@@ -59,6 +60,8 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     );
 
+    obstacles = clip_obstacles_to_boundaries(borders, obstacles);
+
     auto victims_raw = utils::get_from_topic<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
     for (const obstacles_msgs::ObstacleMsg& victim : victims_raw) {
         geometry_msgs::Point32 center = victim.polygon.points[0];
@@ -68,6 +71,69 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     exit_timeout = utils::get_from_topic<std_msgs::Int32>("/victims_timeout", nh, TIMEOUT).data;
 
 }
+
+clipper::PathsD 
+VictimsProblem::clip_obstacles_to_boundaries(
+    const clipper::PathD& boundaries, 
+    const clipper::PathsD& obstacles
+) {
+    if (boundaries.empty()) {
+        return obstacles;
+    }
+    
+    clipper::PathsD processed_obstacles;
+    processed_obstacles.reserve(obstacles.size());
+    
+    for (size_t i = 0; i < obstacles.size(); ++i) {
+        const auto& obstacle = obstacles[i];
+        
+        // Quick check: if all points are inside, keep as-is
+        bool all_inside = true;
+        
+        for (const auto& pt : obstacle) {
+            bool pt_inside = collisions::is_point_inside_polygon(pt, boundaries);
+            if (!pt_inside) {
+                all_inside = false;
+            }
+        }
+        
+        // If completely inside, keep as-is (optimization)
+        if (all_inside) {
+            processed_obstacles.push_back(obstacle);
+        } else {
+            // Obstacle intersects boundary - clip it
+            ROS_INFO("Obstacle %zu intersects boundary, clipping...", i);
+            
+            clipper::ClipperD clipper;
+            clipper.AddSubject({obstacle});
+            clipper.AddClip({boundaries});
+            
+            clipper::PathsD clipped_result;
+            clipper.Execute(
+                clipper::ClipType::Intersection, 
+                clipper::FillRule::NonZero, 
+                clipped_result
+            );
+            
+            // Add all resulting polygons
+            for (const auto& clipped_poly : clipped_result) {
+                if (clipped_poly.size() >= 3) {  // Valid polygon
+                    processed_obstacles.push_back(clipped_poly);
+                } else {
+                    ROS_WARN("Clipped polygon has only %zu points, skipping", clipped_poly.size());
+                }
+            }
+            
+            // Warn if clipping resulted in no polygons
+            if (clipped_result.empty()) {
+                ROS_WARN("Obstacle %zu clipping resulted in empty polygon", i);
+            }
+        }
+    }
+    
+    return processed_obstacles;
+}
+
 
 std::pair<clipper::PathD, std::vector<int>>
 VictimsProblem::solve_approx_graph(double max_cost) {

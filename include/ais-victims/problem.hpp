@@ -49,4 +49,7 @@ private:
     const ros::Duration TIMEOUT{10.0};
     const int APPROX_SIDES{64};
 
+    clipper::PathsD
+    clip_obstacles_to_boundaries(const clipper::PathD& boundaries, const clipper::PathsD& obstacles);
+
 };
