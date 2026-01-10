@@ -22,7 +22,7 @@ PRM::create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, 
 
     for (Vertex& v : nodes) {
 
-        std::vector<Vertex*> neighbours = get_k_nearests(v, k, Roadmap::get_distance());
+        std::deque<Vertex*> neighbours = get_k_nearests(v, k);
 
         for (Vertex* q : neighbours) {
 
@@ -89,33 +89,4 @@ PRM::sample_vertex(const clipper::PathD& boundaries, const clipper::PathsD& obst
     );
 
     return Vertex{candidate};
-}
-
-Vertex&
-PRM::get_nearests(const Vertex& v, DistanceFn distance) {
-    return *( get_k_nearests(v, 1, distance)[0] );
-}
-
-//Find k nearest vertices to v
-std::vector<Vertex*>
-PRM::get_k_nearests(const Vertex& v, int k, DistanceFn distance) {
-    // Distance list to store pairs of (distance, vertex pointer)
-    std::vector<std::pair<double, Vertex*>> dist_list;
-
-    // Iterate through all nodes and calculate distance to v
-    for (Vertex& other : nodes) {
-        if (other.coord.x == v.coord.x && other.coord.y == v.coord.y) continue;
-        double d = distance(v.coord, other.coord);
-        dist_list.emplace_back(d, &other);
-    }
-    // Sort the list by distance (increseasing order)
-    std::sort(dist_list.begin(), dist_list.end(),
-              [](auto& a, auto& b){ return a.first < b.first; });
-    // Take the first k elements
-    std::vector<Vertex*> res;
-    for (int i = 0; i < std::min(k, (int)dist_list.size()); i++) {
-        res.push_back(dist_list[i].second);
-    }
-
-    return res;
 }

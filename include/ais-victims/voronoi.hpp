@@ -33,7 +33,7 @@ public:
 private:
     
     // Scaling factor for converting double to int coordinates
-    static constexpr double SCALE_FACTOR = 1e6;
+    static constexpr double SCALE_FACTOR = 1.0e6;
     
     // Convert clipper point to boost point
     BoostPoint to_boost_point(const clipper::PointD& p) const;
@@ -60,11 +60,6 @@ private:
                                    const clipper::PointD& p2,
                                    const clipper::PathsD& obstacles) const;
     
-    // Check if a point is too close to obstacles
-    bool is_too_close_to_obstacles(const clipper::PointD& point,
-                                   const clipper::PathsD& obstacles,
-                                   double min_clearance) const;
-    
     // Find or create a vertex at the given position
     Vertex* find_or_create_vertex(const clipper::PointD& point);
     
@@ -72,12 +67,6 @@ private:
     void connect_key_points(const std::vector<clipper::PointD>& key_points,
                            const clipper::PathD& boundaries,
                            const clipper::PathsD& obstacles);
-    
-    // Find the nearest vertex to a given point
-    Vertex* find_nearest_vertex(const clipper::PointD& point) const;
-    
-    // Minimum clearance from obstacles (adjust as needed)
-    double min_clearance = 0.5;
     
     // Maximum edge length to consider (to avoid infinite edges)
     double max_edge_length = 1000.0;

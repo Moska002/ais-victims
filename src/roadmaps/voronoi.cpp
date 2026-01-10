@@ -5,8 +5,6 @@
 #include <limits>
 #include <algorithm>
 
-#include <ros/ros.h>
-
 Voronoi::Voronoi(DistanceFn _distance) 
     : Roadmap(_distance) {}
 
@@ -171,8 +169,10 @@ Voronoi::get_voronoi_midpoint(const VoronoiDiagram::edge_type& edge) const {
     return to_clipper_point(mid_x, mid_y);
 }
 
-bool Voronoi::is_inside_boundaries(const clipper::PointD& point,
-                                         const clipper::PathD& boundaries) const {
+bool Voronoi::is_inside_boundaries(
+    const clipper::PointD& point,
+    const clipper::PathD& boundaries
+) const {
     if (boundaries.empty()) return true;
     return collisions::is_point_inside_polygon(point, boundaries);
 }
@@ -210,49 +210,6 @@ bool Voronoi::line_intersects_obstacles(const clipper::PointD& p1,
     return false;
 }
 
-bool Voronoi::is_too_close_to_obstacles(const clipper::PointD& point,
-                                               const clipper::PathsD& obstacles,
-                                               double min_clearance) const {
-    // Check if point is inside any obstacle
-    if (collisions::is_point_inside_any_polygon(point, obstacles)) {
-        return true;
-    }
-    
-    // Check distance to all obstacle vertices and edges
-    for (const auto& obstacle : obstacles) {
-        for (size_t i = 0; i < obstacle.size(); ++i) {
-            // Check distance to vertex
-            if (get_distance()(point, obstacle[i]) < min_clearance) {
-                return true;
-            }
-            
-            // Check distance to edge
-            size_t next_i = (i + 1) % obstacle.size();
-            const auto& p1 = obstacle[i];
-            const auto& p2 = obstacle[next_i];
-            
-            // Calculate distance from point to line segment
-            double dx = p2.x - p1.x;
-            double dy = p2.y - p1.y;
-            double len_sq = dx * dx + dy * dy;
-            
-            if (len_sq < 1e-10) continue; // Degenerate edge
-            
-            // Project point onto line segment
-            double t = std::max(0.0, std::min(1.0, 
-                ((point.x - p1.x) * dx + (point.y - p1.y) * dy) / len_sq));
-            
-            clipper::PointD closest(p1.x + t * dx, p1.y + t * dy);
-            
-            if (get_distance()(point, closest) < min_clearance) {
-                return true;
-            }
-        }
-    }
-    
-    return false;
-}
-
 Vertex* Voronoi::find_or_create_vertex(const clipper::PointD& point) {
     // Check if vertex already exists nearby
     for (auto& node : nodes) {
@@ -270,62 +227,16 @@ void Voronoi::connect_key_points(const std::vector<clipper::PointD>& key_points,
                                        const clipper::PathD& boundaries,
                                        const clipper::PathsD& obstacles) {
     for (const auto& kp : key_points) {
-        // Ensure key point is valid
-        if (!boundaries.empty() && !collisions::is_point_inside_polygon(kp, boundaries)) {
-            continue; // Skip key points outside boundaries
-        }
-        
-        if (collisions::is_point_inside_any_polygon(kp, obstacles)) {
-            continue; // Skip key points inside obstacles
-        }
-        
         // Find or create vertex for key point
         Vertex* kp_vertex = find_or_create_vertex(kp);
         
-        // Find nearest existing vertices to connect to
-        std::vector<std::pair<double, Vertex*>> candidates;
-        
-        for (auto& node : nodes) {
-            if (&node == kp_vertex) continue;
-            
-            double dist = get_distance()(kp, node.coord);
-            
-            // Check if straight line connection is valid
-            if (!line_intersects_obstacles(kp, node.coord, obstacles)) {
-                // Verify both endpoints are not inside obstacles
-                if (!collisions::is_point_inside_any_polygon(node.coord, obstacles)) {
-                    candidates.emplace_back(dist, &node);
-                }
-            }
-        }
-        
-        // Sort by distance and connect to nearest valid vertices
-        std::sort(candidates.begin(), candidates.end());
-        
-        // Connect to up to 3 nearest vertices for redundancy
-        size_t max_connections = std::min(size_t(3), candidates.size());
-        for (size_t i = 0; i < max_connections; ++i) {
-            Vertex* nearest = candidates[i].second;
+        auto candidates = get_k_nearests(*kp_vertex, 3);
+
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            Vertex* nearest = candidates[i];
             if (!kp_vertex->is_connected_with(*nearest)) {
                 kp_vertex->add_edge(*nearest);
             }
         }
     }
-}
-
-Vertex* Voronoi::find_nearest_vertex(const clipper::PointD& point) const {
-    if (nodes.empty()) return nullptr;
-    
-    Vertex* nearest = const_cast<Vertex*>(&nodes[0]);
-    double min_dist = get_distance()(point, nearest->coord);
-    
-    for (const auto& node : nodes) {
-        double dist = get_distance()(point, node.coord);
-        if (dist < min_dist) {
-            min_dist = dist;
-            nearest = const_cast<Vertex*>(&node);
-        }
-    }
-    
-    return nearest;
 }

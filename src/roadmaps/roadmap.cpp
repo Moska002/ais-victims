@@ -22,6 +22,35 @@ Vertex::is_connected_with(const Vertex& q) const {
     return false;
 }   
 
+Vertex&
+Roadmap::get_nearests(const Vertex& v) {
+    return *( get_k_nearests(v, 1)[0] );
+}
+
+//Find k nearest vertices to v
+std::deque<Vertex*>
+Roadmap::get_k_nearests(const Vertex& v, int k) {
+    // Distance list to store pairs of (distance, vertex pointer)
+    std::deque<std::pair<double, Vertex*>> dist_list;
+
+    // Iterate through all nodes and calculate distance to v
+    for (Vertex& other : nodes) {
+        if (other.coord.x == v.coord.x && other.coord.y == v.coord.y) continue;
+        double d = distance(v.coord, other.coord);
+        dist_list.emplace_back(d, &other);
+    }
+    // Sort the list by distance (increseasing order)
+    std::sort(dist_list.begin(), dist_list.end(),
+              [](auto& a, auto& b){ return a.first < b.first; });
+    // Take the first k elements
+    std::deque<Vertex*> res;
+    for (int i = 0; i < std::min(k, (int)dist_list.size()); i++) {
+        res.push_back(dist_list[i].second);
+    }
+
+    return res;
+}
+
 std::tuple<clipper::PathD, double>
 Roadmap::dijkstra(const clipper::PointD& start, const clipper::PointD& goal) const {
     // Dijkstra's algorithm implementation

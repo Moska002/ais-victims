@@ -123,7 +123,7 @@ int main(int argc, char* argv[]) {
     ROS_INFO("Constructing Voronoi roadmap");
     cv::Mat v_img = problem_img.clone();
     Voronoi v(euclidean_distance);
-    v.create(problem.borders, problem.obstacles);
+    v.create(problem.borders, problem.obstacles, key_points);
     draw::drawRoadmap(v, v_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
     cv::imwrite("voronoi.png", v_img);
 
