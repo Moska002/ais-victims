@@ -159,13 +159,20 @@ int main(int argc, char* argv[]) {
 
     ROS_INFO("Building and solving Orienteering problem");
     problem.build_approx_graph(key_points, *roadmap);
+    cv::Mat graph_img = problem_img.clone();
+    for (size_t i = 0; i < problem.approx_graph.size(); ++i) {
+        for (size_t j = 1; j < problem.approx_graph.size(); ++j) {
+            draw::drawPolyline(problem.approx_graph[i][j].path, false, graph_img, cv::Scalar(255, 255, 0));
+        }
+    }
+    cv::imwrite("graph.png", graph_img);
+
     auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
     if (final_path.empty()) {
         ROS_ERROR("Infeasible problem detected");
         return 2;
     }
 
-    // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0),cv::Scalar(255, 0, 0));
     // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
     
     // Remove first, last and all contiguos duplicates
