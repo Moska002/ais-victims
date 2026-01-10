@@ -90,29 +90,60 @@ void publishPath(const std::vector<dubins::DubinsCurve>& path, double v_max, dou
 int main(int argc, char* argv[]) {
     ros::init(argc, argv, "roadmap_node");
     ros::NodeHandle nh;
+    VictimsProblem problem;
+    std::unique_ptr<Roadmap> roadmap;
+
     ROS_INFO("--- START ---");
     
-    if ( argc < 2 ) {
-        ROS_ERROR("Missing cost value");
+    if ( argc < 3 ) {
+        ROS_ERROR("Usage: roadmap [prm|voronoi] [cost]");
         return 1;
     }
-    double max_cost = std::stod(argv[1]);
+
+    double max_cost  = std::stod(argv[2]);
+    std::string roadmap_string = std::string(argv[1]);
+    std::transform(roadmap_string.begin(), roadmap_string.end(), roadmap_string.begin(), [](unsigned char c) {
+        return std::tolower(c);
+    });
+    if (roadmap_string == "prm") {
+        roadmap = std::make_unique<PRM>(500, 10, euclidean_distance);
+    } else if (roadmap_string == "voronoi") {
+        roadmap = std::make_unique<Voronoi>(euclidean_distance);
+    } else {
+        ROS_ERROR("Roadmap type not in [prm|voronoi]");
+        return 1;
+    }
     
+    ROS_INFO("Initializing problem");
+    ros::Duration(1.0).sleep();
+    problem.initialize(nh);
     ros::Publisher ref_pub  = nh.advertise<loco_planning::Reference>("/limo0/ref", 10);
     ros::Publisher rviz_pub = nh.advertise<nav_msgs::Path>("/path", 1, true);
-
-    VictimsProblem problem;
-    PRM roadmap(500, 10, euclidean_distance);
-    
-    ros::Duration(1.0).sleep();
-
-    ROS_INFO("Initializing problem");
-    problem.initialize(nh);
     
     std::vector<clipper::PointD> key_points = {};
+    if (collisions::is_point_inside_any_polygon(problem.start_gate.position, problem.obstacles)) {
+        ROS_ERROR("Starting gate (%f, %f) is clipped with inflated obstacle", 
+            problem.start_gate.position.x, problem.start_gate.position.y
+        );
+        return 1;
+    }
+
     key_points.push_back(problem.start_gate.position);
     for (const auto& v : problem.victims) {
-        key_points.push_back(v.position);
+        if (!collisions::is_point_inside_any_polygon(v.position, problem.obstacles)){
+            key_points.push_back(v.position);
+        } else {
+            ROS_WARN("Skipping victim (%f, %f) with %d: clipped with inflated obstacle", 
+                v.position.x, v.position.y, v.value
+            );
+        }
+    }
+
+    if (collisions::is_point_inside_any_polygon(problem.exit_gate.position, problem.obstacles)) {
+        ROS_ERROR("Exit gate (%f, %f) is clipped with inflated obstacle", 
+            problem.exit_gate.position.x, problem.exit_gate.position.y
+        );
+        return 1;
     }
     key_points.push_back(problem.exit_gate.position);
 
@@ -120,22 +151,19 @@ int main(int argc, char* argv[]) {
     draw::drawVictimsProblem(problem, problem_img);
     cv::imwrite("base.png", problem_img);
 
-    ROS_INFO("Constructing Voronoi roadmap");
-    cv::Mat v_img = problem_img.clone();
-    Voronoi v(euclidean_distance);
-    v.create(problem.borders, problem.obstacles, key_points);
-    draw::drawRoadmap(v, v_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
-    cv::imwrite("voronoi.png", v_img);
-
-    ROS_INFO("Constructing PRM roadmap");
+    ROS_INFO("Constructing %s roadmap", roadmap_string.c_str());
     cv::Mat p_img = problem_img.clone();
-    roadmap.create(problem.borders, problem.obstacles, key_points);
-    draw::drawRoadmap(roadmap, p_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
-    cv::imwrite("prm.png", p_img);
+    roadmap->create(problem.borders, problem.obstacles, key_points);
+    draw::drawRoadmap(*roadmap, p_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
+    cv::imwrite("roadmap.png", p_img);
 
     ROS_INFO("Building and solving Orienteering problem");
-    problem.build_approx_graph(key_points, roadmap);
+    problem.build_approx_graph(key_points, *roadmap);
     auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
+    if (final_path.empty()) {
+        ROS_ERROR("Infeasible problem detected");
+        return 2;
+    }
 
     // draw::drawPRM(roadmap, img, cv::Scalar(255, 0, 0),cv::Scalar(255, 0, 0));
     // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
@@ -172,11 +200,14 @@ int main(int argc, char* argv[]) {
         cv::Mat curve = problem_img.clone();
         draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
         cv::imwrite("filtered_curve.png", curve);
+
+        /*
+        rviz_pub.publish(buildRVizPath(*paths, 0.5, 0.001));
+        std::thread t{publishPath, std::cref(*paths), 0.5, 0.001, std::ref(ref_pub)};
+        t.join();
+        */
     }
 
-    rviz_pub.publish(buildRVizPath(*paths, 0.5, 0.001));
-    /*
-    std::thread t{publishPath, std::cref(*paths), 0.5, 0.001, std::ref(ref_pub)};
-    t.join();
-    */
+
+    ROS_INFO("--- END ---");
 }
