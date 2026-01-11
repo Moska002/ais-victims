@@ -209,16 +209,19 @@ VictimsProblem::solve_approx_graph(double max_cost) {
 
 void
 VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, const Roadmap& roadmap) {
-    approx_graph.resize(points.size());
+    approx_graph.resize( points.size() );
+
     for (size_t i = 0; i < points.size(); ++i) {
-        approx_graph[i].resize(points.size());
-        for (size_t j = 0; j < points.size(); ++j) {
-            if (i == j) {
-                approx_graph[i][j] = {{}, 0.0};
-            } else {
+        approx_graph[i].resize( points.size() );
+    }
+
+    for (size_t i = 0; i < points.size(); ++i) {
+        for (size_t j = i; j < points.size(); ++j) {
+            if (i != j) {
                 auto [path, cost] = roadmap.dijkstra(points[i], points[j]);
-                approx_graph[i][j].path = path;
-                approx_graph[i][j].cost = cost;
+                approx_graph[i][j] = approx_graph[j][i] = {path, cost};
+            } else {
+                approx_graph[i][j] = {{}, 0};
             }
         }
     }
