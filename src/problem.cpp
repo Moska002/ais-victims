@@ -98,51 +98,56 @@ VictimsProblem::solve_approx_graph(double max_cost) {
     casadi::Opti opti;
 
     // --- Decision Variables ---
-    std::vector<std::vector<casadi::MX>> X(N, std::vector<casadi::MX>(N));
-    casadi::MX U = opti.variable(N); // Variabile ordine MTZ
+    casadi::MX X = opti.variable(N, N);
+    casadi::MX U = opti.variable(N);
 
+    opti.set_domain(X, "integer");
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 0; j < N; ++j) {
-            X[i][j] = opti.variable();
-            opti.set_domain(X[i][j], "integer");
-            opti.subject_to(X[i][j] >= 0);
-            opti.subject_to(X[i][j] <= 1);
+            opti.subject_to(X(i, j) >= 0);
+            opti.subject_to(X(i, j) <= 1);
         }
     }
 
-    // --- Vincoli di Grado (Percorso Orienteering) ---
+    // --- Flow constraints ---
     for (size_t i = 0; i < N; ++i) {
         casadi::MX out_degree = 0, in_degree = 0;
         for (size_t j = 0; j < N; ++j) {
-            out_degree += X[i][j];
-            in_degree  += X[j][i];
+            out_degree += X(i, j);
+            in_degree  += X(j, i);
         }
-
-        if (i == 0) { // START
+        
+        if (i == 0) { 
+            // Start
             opti.subject_to(out_degree == 1);
-            opti.subject_to(in_degree == 0);
-        } else if (i == N - 1) { // EXIT
-            opti.subject_to(in_degree == 1);
+            opti.subject_to(in_degree  == 0);
+        } else if (i == N - 1) {
+            // Exit
+            opti.subject_to(in_degree  == 1);
             opti.subject_to(out_degree == 0);
-        } else { // VITTIME
+        } else {
+            // Victims
             opti.subject_to(out_degree <= 1);
             opti.subject_to(in_degree == out_degree);
         }
-        opti.subject_to(X[i][i] == 0);
+
+        // Loops
+        opti.subject_to(X(i, i) == 0);
     }
 
-    // --- Eliminazione Sottotour (MTZ) ---
+    // --- Subtour deletion (MTZ) ---
+    casadi::MX dN = (double) N;
+
     opti.subject_to(U(0) == 1);
     for (size_t i = 1; i < N; ++i) {
         opti.subject_to(U(i) >= 1);
-        opti.subject_to(U(i) <= (double)N);
+        opti.subject_to(U(i) <= dN);
     }
 
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 1; j < N; ++j) {
             if (i != j) {
-                // Se l'arco X[i][j] è attivo, allora l'ordine di j è maggiore di quello di i
-                opti.subject_to(U(j) >= U(i) + 1 - (double)(N + 1) * (1 - X[i][j]));
+                opti.subject_to(U(j) >= U(i) + 1 - (dN + 1) * (1 - X(i, j)));
             }
         }
     }
@@ -151,7 +156,7 @@ VictimsProblem::solve_approx_graph(double max_cost) {
     casadi::MX total_reward = 0;
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 1; j < N - 1; ++j) {
-            total_reward += (double)victims[j - 1].value * X[i][j];
+            total_reward += (double) victims[j - 1].value * X(i, j);
         }
     }
     opti.minimize(-total_reward);
@@ -160,11 +165,7 @@ VictimsProblem::solve_approx_graph(double max_cost) {
     casadi::MX total_path_cost = 0;
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 0; j < N; ++j) {
-            if (approx_graph[i][j].cost > 1e8) {
-                opti.subject_to(X[i][j] == 0);
-            } else {
-                total_path_cost += approx_graph[i][j].cost * X[i][j];
-            }
+            total_path_cost += approx_graph[i][j].cost * X(i, j);
         }
     }
     opti.subject_to(total_path_cost <= max_cost);
@@ -180,36 +181,25 @@ VictimsProblem::solve_approx_graph(double max_cost) {
 
     try {
         casadi::OptiSol sol = opti.solve();
-        ROS_INFO("Optimization Successful! Score: %f", -sol.value(opti.f()));
+        // ROS_INFO("Optimization Successful! Score: %f", -sol.value(opti.f()));
 
-        size_t curr = 0;
-        sequence.push_back(curr);
-        
-        // Estrazione sequenza e stampa dei nodi attraversati
-        while (curr != N - 1) {
-            bool found = false;
-            for (size_t next = 0; next < N; ++next) {
-                // Cast a double necessario per il confronto
-                if (static_cast<double>(sol.value(X[curr][next])) > 0.5) {
-                    ROS_INFO("Path Step: %zu -> %zu", curr, next); // STAMPA NODI
-                    
-                    auto segment = approx_graph[curr][next].path;
-                    if (curr > next && !segment.empty()) {
+        size_t i = 0;
+        while (i != N - 1) {
+            for (size_t j = 0; j < N; ++j) {
+                if (static_cast<double>(sol.value(X(i, j))) > 0.5) {
+                    auto segment = approx_graph[i][j].path;
+                    if (i > j) {
                         std::reverse(segment.begin(), segment.end());
                     }
-                    
                     final_path.insert(final_path.end(), segment.begin(), segment.end());
-                    sequence.push_back(next);
-                    curr = next;
-                    found = true;
+                    ROS_INFO("Path Step: %zu -> %zu", i, j);
+                    sequence.push_back(j);
+                    i = j;
                     break;
                 }
             }
-            if (!found) {
-                ROS_WARN("Path reconstruction stopped at node %zu. Check connectivity.", curr);
-                break;
-            }
         }
+
     } catch (const std::exception& e) {
         ROS_ERROR("CasADi Optimization Exception: %s", e.what());
     }
