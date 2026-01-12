@@ -208,11 +208,11 @@ int main(int argc, char* argv[]) {
         draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
         cv::imwrite("filtered_curve.png", curve);
 
-        /*
-        rviz_pub.publish(buildRVizPath(*paths, 0.5, 0.001));
-        std::thread t{publishPath, std::cref(*paths), 0.5, 0.001, std::ref(ref_pub)};
+        rviz_pub.publish(buildRVizPath(*paths, 0.3, 0.001));
+        std::thread t{publishPath, std::cref(*paths), 0.3, 0.001, std::ref(ref_pub)};
         t.join();
-        */
+    } else {
+        ROS_WARN("No viable Dubins path found");
     }
 
 
