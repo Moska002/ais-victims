@@ -149,11 +149,12 @@ int main(int argc, char* argv[]) {
 
     cv::Mat problem_img = cv::Mat::zeros(800, 800, CV_8UC3);
     draw::drawVictimsProblem(problem, problem_img);
+    draw::drawPolylines(problem.obstacles_roadmap, true, problem_img, cv::Scalar(255, 255, 100));
     cv::imwrite("base.png", problem_img);
 
     ROS_INFO("Constructing %s roadmap", roadmap_string.c_str());
     cv::Mat p_img = problem_img.clone();
-    roadmap->create(problem.borders, problem.obstacles, key_points);
+    roadmap->create(problem.borders, problem.obstacles_roadmap, key_points);
     draw::drawRoadmap(*roadmap, p_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
     cv::imwrite("roadmap.png", p_img);
 

@@ -30,7 +30,7 @@ class VictimsProblem {
 public:
     PositionAndAngle start_gate, exit_gate;
     clipper::PathD borders;
-    clipper::PathsD obstacles;
+    clipper::PathsD obstacles, obstacles_roadmap;
     std::vector<Victim> victims;
     int exit_timeout;
 

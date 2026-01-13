@@ -40,22 +40,27 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     )[0];
     
     auto obstacles_raw = utils::get_from_topic<obstacles_msgs::ObstacleArrayMsg>("/obstacles", nh, TIMEOUT).obstacles;
+    clipper::PathsD obstacles_list;
     for (const obstacles_msgs::ObstacleMsg& o : obstacles_raw) {
         if (o.radius == 0) {
-            obstacles.push_back(polygon_to_clipper_path(o.polygon.points));
+            obstacles_list.push_back(polygon_to_clipper_path(o.polygon.points));
         } else {
             geometry_msgs::Point32 c = o.polygon.points[0];
-            obstacles.push_back(clipper::Ellipse(
+            obstacles_list.push_back(clipper::Ellipse(
                 clipper::PointD{c.x, c.y}, o.radius, o.radius, APPROX_SIDES
             ));
         }
     }
     
-    obstacles = clipper::InflatePaths(obstacles, ROBOT_OFFSET, 
+    obstacles  = clipper::InflatePaths(obstacles_list, ROBOT_OFFSET, 
+        clipper::JoinType::Bevel, clipper::EndType::Polygon
+    );
+    obstacles_roadmap = clipper::InflatePaths(obstacles_list, 1.5 * ROBOT_OFFSET, 
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     );
 
     obstacles = clip_obstacles_to_boundaries(borders, obstacles);
+    obstacles_roadmap = clip_obstacles_to_boundaries(borders, obstacles_roadmap);
 
     auto victims_raw = utils::get_from_topic<obstacles_msgs::ObstacleArrayMsg>("/victims", nh, TIMEOUT).obstacles;
     for (const obstacles_msgs::ObstacleMsg& victim : victims_raw) {
