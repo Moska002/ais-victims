@@ -98,7 +98,100 @@ VictimsProblem::clip_obstacles_to_boundaries(const clipper::PathD& boundaries, c
 }
 
 std::pair<clipper::PathD, std::vector<int>>
-VictimsProblem::solve_approx_graph(double max_cost) {
+VictimsProblem::solve_bruteforce(double max_cost)
+{
+    size_t N = approx_graph.size();
+    size_t num_victims = victims.size();
+
+    double best_score = -1.0;
+    double best_cost  = 0.0;
+    std::vector<int> best_sequence;
+
+    // Victim indices are [1 .. N-2]
+    std::vector<int> victim_indices;
+    for (size_t i = 1; i <= num_victims; ++i) {
+        victim_indices.push_back(i);
+    }
+
+    // Enumerate all subsets of victims
+    for (size_t k = 0; k <= num_victims; ++k) {
+        std::vector<bool> select(num_victims, false);
+        std::fill(select.begin(), select.begin() + k, true);
+
+        do {
+            std::vector<int> subset;
+            for (size_t i = 0; i < num_victims; ++i) {
+                if (select[i]) {
+                    subset.push_back(victim_indices[i]);
+                }
+            }
+
+            // Enumerate all permutations of this subset
+            std::sort(subset.begin(), subset.end());
+            do {
+                double cost = 0.0;
+                double score = 0.0;
+
+                int prev = 0; // start
+
+                bool feasible = true;
+
+                for (int v : subset) {
+                    cost += approx_graph[prev][v].cost;
+                    score += victims[v - 1].value;
+                    if (cost > max_cost) {
+                        feasible = false;
+                        break;
+                    }
+                    prev = v;
+                }
+
+                // Add exit leg
+                cost += approx_graph[prev][N - 1].cost;
+
+                if (!feasible || cost > max_cost)
+                    continue;
+
+                if (score > best_score) {
+                    best_score = score;
+                    best_cost = cost;
+
+                    best_sequence.clear();
+                    best_sequence.push_back(0);
+                    for (int v : subset)
+                        best_sequence.push_back(v);
+                    best_sequence.push_back(N - 1); // exit
+                }
+
+            } while (std::next_permutation(subset.begin(), subset.end()));
+
+        } while (std::prev_permutation(select.begin(), select.end()));
+    }
+
+    // --- Reconstruct full geometric path ---
+    clipper::PathD final_path;
+    int prev = 0;
+
+    for (int idx : best_sequence) {
+        auto segment = approx_graph[prev][idx].path;
+        if (prev > idx) {
+            std::reverse(segment.begin(), segment.end());
+        }
+
+        if (final_path.empty()) {
+            final_path.insert(final_path.end(), segment.begin(), segment.end());
+        } else {
+            final_path.insert(final_path.end(), segment.begin() + 1, segment.end());
+        }
+
+        prev = idx;
+    }
+
+    return {final_path, best_sequence};
+}
+
+std::pair<clipper::PathD, std::vector<int>>
+VictimsProblem::solve_milp(double max_cost) {
     size_t N = approx_graph.size();
     casadi::Opti opti;
 
@@ -143,25 +236,29 @@ VictimsProblem::solve_approx_graph(double max_cost) {
     // --- Subtour deletion (MTZ) ---
     casadi::MX dN = (double) N;
 
-    opti.subject_to(U(0) == 1);
-    for (size_t i = 1; i < N; ++i) {
-        opti.subject_to(U(i) >= 1);
+    // U variables only for victims (indices 1 to N-2)
+    for (size_t i = 1; i < N - 1; ++i) {
+        opti.subject_to(U(i) >= 2);
         opti.subject_to(U(i) <= dN);
     }
 
-    for (size_t i = 0; i < N; ++i) {
-        for (size_t j = 1; j < N; ++j) {
+    // MTZ constraints ONLY between victim nodes
+    for (size_t i = 1; i < N - 1; ++i) { 
+        for (size_t j = 1; j < N - 1; ++j) {
             if (i != j) {
                 opti.subject_to(U(j) >= U(i) + 1 - (dN + 1) * (1 - X(i, j)));
             }
         }
     }
 
-    // --- Obiettivo: Massimizzare Reward ---
+    // --- Objective: Maximize Reward (collected when LEAVING a victim) ---
     casadi::MX total_reward = 0;
-    for (size_t i = 0; i < N; ++i) {
-        for (size_t j = 1; j < N - 1; ++j) {
-            total_reward += (double) victims[j - 1].value * X(i, j);
+    for (size_t i = 1; i < N - 1; ++i) {
+        double score_i = victims[i - 1].value;
+        for (size_t j = 1; j < N; ++j) {
+            if (i != j) {
+                total_reward += score_i * X(i, j);
+            }
         }
     }
     opti.minimize(-total_reward);
@@ -177,8 +274,15 @@ VictimsProblem::solve_approx_graph(double max_cost) {
 
     // --- Solver Setup ---
     casadi::Dict opts, bonmin_opts;
-    bonmin_opts["milp_strategy"] = "solve_to_optimality";
+    // bonmin_opts["milp_strategy"] = "solve_to_optimality";
     bonmin_opts["nlp_log_level"] = 0;
+    //bonmin_opts["time_limit"] = 60.0;
+
+    bonmin_opts["algorithm"] = "B-BB";
+    bonmin_opts["variable_selection"] = "most-fractional";
+    bonmin_opts["allowable_gap"] = 0.20;          
+    bonmin_opts["integer_tolerance"] = 1e-3;       
+
     opti.solver("bonmin", opts, bonmin_opts);
 
     clipper::PathD final_path;
@@ -188,6 +292,7 @@ VictimsProblem::solve_approx_graph(double max_cost) {
         casadi::OptiSol sol = opti.solve();
         // ROS_INFO("Optimization Successful! Score: %f", -sol.value(opti.f()));
 
+        sequence.push_back(0);
         size_t i = 0;
         while (i != N - 1) {
             for (size_t j = 0; j < N; ++j) {
@@ -196,8 +301,13 @@ VictimsProblem::solve_approx_graph(double max_cost) {
                     if (i > j) {
                         std::reverse(segment.begin(), segment.end());
                     }
-                    final_path.insert(final_path.end(), segment.begin(), segment.end());
-                    ROS_INFO("Path Step: %zu -> %zu", i, j);
+
+                    if (final_path.empty()) {
+                        final_path.insert(final_path.end(), segment.begin(), segment.end());
+                    } else {
+                        final_path.insert(final_path.end(), segment.begin() + 1, segment.end());
+                    }
+
                     sequence.push_back(j);
                     i = j;
                     break;

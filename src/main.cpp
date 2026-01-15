@@ -1,6 +1,7 @@
 #include <thread>
 #include <ros/ros.h>
 #include <iostream>
+#include <chrono>
 
 #include <tf2/LinearMath/Quaternion.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.h>
@@ -95,12 +96,12 @@ int main(int argc, char* argv[]) {
 
     ROS_INFO("--- START ---");
     
-    if ( argc < 3 ) {
-        ROS_ERROR("Usage: roadmap [prm|voronoi] [cost]");
+    if ( argc < 4 ) {
+        ROS_ERROR("Usage: roadmap [prm|voronoi] [brute|milp] [cost]");
         return 1;
     }
 
-    double max_cost  = std::stod(argv[2]);
+    double max_cost  = std::stod(argv[3]);
     std::string roadmap_string = std::string(argv[1]);
     std::transform(roadmap_string.begin(), roadmap_string.end(), roadmap_string.begin(), [](unsigned char c) {
         return std::tolower(c);
@@ -111,6 +112,14 @@ int main(int argc, char* argv[]) {
         roadmap = std::make_unique<Voronoi>(euclidean_distance);
     } else {
         ROS_ERROR("Roadmap type not in [prm|voronoi]");
+        return 1;
+    }
+    std::string solver_type = std::string(argv[2]);
+    std::transform(solver_type.begin(), solver_type.end(), solver_type.begin(), [](unsigned char c) {
+        return std::tolower(c);
+    });
+    if (solver_type != "brute" && solver_type != "milp") {
+        ROS_ERROR("Roadmap type not in [brute|milp]");
         return 1;
     }
     
@@ -168,10 +177,25 @@ int main(int argc, char* argv[]) {
     }
     cv::imwrite("graph.png", graph_img);
 
-    auto [final_path, sequence] = problem.solve_approx_graph(max_cost);
+    clipper::PathD final_path; std::vector<int> sequence; 
+    auto solver_start = std::chrono::steady_clock::now();
+    if(solver_type == "brute") {
+        std::tie(final_path, sequence) = problem.solve_bruteforce(max_cost);
+    } else {
+        std::tie(final_path, sequence)= problem.solve_milp(max_cost);
+    }
+    auto solver_end = std::chrono::steady_clock::now();
+    double solver_time_ms =std::chrono::duration<double, std::milli>(solver_end - solver_start).count();
+    
+    ROS_INFO("Solver execution time: %.3f ms", solver_time_ms);
+
     if (final_path.empty()) {
         ROS_ERROR("Infeasible problem detected");
         return 2;
+    } else {
+        for (size_t i = 0; i < sequence.size() - 1; ++i ) {
+            ROS_INFO("Path Step: %d -> %d", sequence[i], sequence[i + 1]);
+        }
     }
 
     // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
@@ -209,9 +233,9 @@ int main(int argc, char* argv[]) {
         draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
         cv::imwrite("filtered_curve.png", curve);
 
-        rviz_pub.publish(buildRVizPath(*paths, 0.3, 0.001));
-        std::thread t{publishPath, std::cref(*paths), 0.3, 0.001, std::ref(ref_pub)};
-        t.join();
+        rviz_pub.publish(buildRVizPath(*paths, 0.3, 0.01));
+        // std::thread t{publishPath, std::cref(*paths), 0.3, 0.01, std::ref(ref_pub)};
+        // t.join();
     } else {
         ROS_WARN("No viable Dubins path found");
     }
