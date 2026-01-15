@@ -198,7 +198,9 @@ VictimsProblem::solve_milp(double max_cost) {
     std::vector<int> sequence;
 
     // --- 2. Setup Modello CasADi ---
-    casadi::Opti opti;
+    // Inizializza come problema conico (lineare)
+    casadi::Opti opti("conic");
+    
     casadi::MX X = opti.variable(N, N);
     casadi::MX U = opti.variable(N); 
 
@@ -207,20 +209,20 @@ VictimsProblem::solve_milp(double max_cost) {
 
     // --- 3. Vincoli ---
     
-    // Vincoli Binari e Pruning Costi
+    // Binari + Pruning (Fondamentale per N=30)
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 0; j < N; ++j) {
             opti.subject_to(X(i, j) >= 0);
             opti.subject_to(X(i, j) <= 1);
             
-            // Se il costo del singolo arco supera il budget, forzalo a 0 (Pruning)
+            // Pruning aggressivo: se l'arco supera il budget, rimuovilo
             if (i == j || approx_graph[i][j].cost > max_cost) {
                  opti.subject_to(X(i, j) == 0);
             }
         }
     }
 
-    // Vincoli Flusso (Start/Goal/Vittime)
+    // Flusso
     for (size_t i = 0; i < N; ++i) {
         casadi::MX in_degree = 0;
         casadi::MX out_degree = 0;
@@ -241,7 +243,7 @@ VictimsProblem::solve_milp(double max_cost) {
         }
     }
 
-    // Vincoli MTZ (Prevenzione Sottotour)
+    // MTZ Constraints
     double bigM = (double)N;
     for (size_t i = 1; i < N - 1; ++i) {
         opti.subject_to(U(i) >= 2);
@@ -268,37 +270,27 @@ VictimsProblem::solve_milp(double max_cost) {
         }
     }
 
-    // Vincolo Budget Rigido
     opti.subject_to(total_dist <= max_cost);
-
-    // Minimizzo (Reward negativo + piccolo costo distanza)
-    opti.minimize(-total_reward * 10.0 + total_dist * 1e-4); 
-
-    // --- 5. Configurazione Solver (FIXED) ---
+    // Peso molto alto sul reward per evitare che il solver si "accontenti"
+    opti.minimize(-total_reward ); 
+    //* 100.0 + total_dist * 1e-4
+    // --- 5. Configurazione Solver (CBC ROBUST) ---
     casadi::Dict casadi_opts;
-    casadi::Dict bonmin_opts;
+    casadi::Dict cbc_opts;
     
-    // Algoritmo standard Branch-and-Bound
-    bonmin_opts["algorithm"] = "B-BB"; 
+    // CRUCIALE: Evita che CasADi lanci eccezioni se CBC si ferma per timeout/gap
+    casadi_opts["error_on_fail"] = false; 
+    casadi_opts["print_time"] = true; // Vediamo quanto ci mette
+
+    // Opzioni CBC
+    //cbc_opts["seconds"] = 60.0;         // 60 secondi per 30 vittime è il minimo sindacale
+    cbc_opts["logLevel"] = 1;           // Abilitiamo il log per vedere se sta lavorando
+    cbc_opts["allowableGap"] = 0.05;    // 5% gap
+    // cbc_opts["ratioGap"] = 0.05;     
     
-    // Tolleranze e Gap
-    bonmin_opts["allowable_gap"] = 0.05; // 5% gap ok
-    bonmin_opts["integer_tolerance"] = 1e-4; 
-    
-    // Logging silenzioso
-    bonmin_opts["print_level"] = 0; 
-    bonmin_opts["nlp_log_level"] = 0; 
+    opti.solver("cbc", casadi_opts, cbc_opts);
 
-    // TIMEOUT HARD
-    double timeout_sec = 10.0;
-    bonmin_opts["time_limit"] = timeout_sec; 
-    // RIMOSSA la riga "ipopt.max_cpu_time" che causava l'errore
-
-    casadi_opts["print_time"] = false;
-
-    opti.solver("bonmin", casadi_opts, bonmin_opts);
-
-    // --- 6. Funzione Ricostruzione Percorso ---
+    // --- 6. Ricostruzione ---
     auto perform_reconstruction = [&](const casadi::DM& X_mat) {
         final_path.clear();
         sequence.clear();
@@ -309,29 +301,24 @@ VictimsProblem::solve_milp(double max_cost) {
         visited[0] = true;
 
         for (size_t step = 0; step < N + 2; ++step) {
-            if (curr == N - 1) break; // Arrivati al goal
-
+            if (curr == N - 1) break; 
             bool found_next = false;
             for (size_t next = 0; next < N; ++next) {
-                if (double(X_mat(curr, next)) > 0.5) {
+                // Soglia leggermente più alta per evitare rumore numerico
+                if (double(X_mat(curr, next)) > 0.9) {
                     
-                    if (visited[next] && next != N-1) continue; // Evita cicli
+                    if (visited[next] && next != N-1) continue;
 
                     auto segment = approx_graph[curr][next].path;
                     if (segment.empty()) {
-                         // Fallback se segmento vuoto
                          clipper::PointD p = approx_graph[curr][next].path.empty() ? 
                             clipper::PointD{0,0} : segment[0];
                          final_path.push_back(p);
                     } else {
-                        // Inverti se necessario
                         if (curr > next) std::reverse(segment.begin(), segment.end());
-                        
-                        // Appendi punti
                         if (final_path.empty()) final_path.insert(final_path.end(), segment.begin(), segment.end());
                         else final_path.insert(final_path.end(), segment.begin() + 1, segment.end());
                     }
-
                     visited[next] = true;
                     sequence.push_back(next);
                     curr = next;
@@ -339,37 +326,29 @@ VictimsProblem::solve_milp(double max_cost) {
                     break;
                 }
             }
-            if (!found_next) break; // Percorso interrotto
+            if (!found_next) break;
         }
     };
 
     // --- 7. Esecuzione ---
     try {
         casadi::OptiSol sol = opti.solve();
-        // SUCCESSO: Soluzione ottima trovata
+        
+        // Controlliamo lo stato di ritorno direttamente
+        std::string status = sol.stats().at("return_status").to_string();
+        ROS_INFO("CBC Status: %s", status.c_str());
+
+        // Con "error_on_fail"=false, arriviamo qui anche se non è "Success"
         perform_reconstruction(sol.value(X));
 
     } catch (const std::exception& e) {
-        std::string err_msg = e.what();
-        
-        // TIMEOUT: Tenta di recuperare la "Miglior soluzione trovata finora"
-        if (err_msg.find("LIMIT_EXCEEDED") != std::string::npos) {
-            ROS_WARN("MILP Timeout (%fs). Recupero soluzione parziale...", timeout_sec);
-            try {
-                // opti.debug().value(X) contiene l'ultimo intero valido trovato dal B-BB
-                perform_reconstruction(opti.debug().value(X));
-                
-                // Verifica se la soluzione recuperata è valida (arriva alla fine?)
-                if (sequence.back() != (int)N - 1) {
-                    ROS_ERROR("Soluzione parziale non valida (non raggiunge il goal).");
-                    final_path.clear(); sequence.clear();
-                }
-            } catch (...) {
-                ROS_ERROR("Impossibile recuperare dati di debug.");
-            }
-        } else {
-            // ALTRI ERRORI (es. Infeasible)
-            ROS_ERROR("MILP Failed: %s", e.what());
+        // Se arriviamo qui, è successo qualcosa di grave (non solo un fail del solver)
+        ROS_WARN("Exception non gestita: %s. Tento recupero values...", e.what());
+        try {
+            // Tentativo disperato di leggere i valori attuali
+            perform_reconstruction(opti.value(X));
+        } catch (...) {
+            ROS_ERROR("Impossibile recuperare soluzione.");
         }
     }
 
