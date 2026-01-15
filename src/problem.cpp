@@ -189,139 +189,192 @@ VictimsProblem::solve_bruteforce(double max_cost)
 
     return {final_path, best_sequence};
 }
-
 std::pair<clipper::PathD, std::vector<int>>
 VictimsProblem::solve_milp(double max_cost) {
     size_t N = approx_graph.size();
+    
+    // --- 1. Variabili di Ritorno ---
+    clipper::PathD final_path;
+    std::vector<int> sequence;
+
+    // --- 2. Setup Modello CasADi ---
     casadi::Opti opti;
-
-    // --- Decision Variables ---
     casadi::MX X = opti.variable(N, N);
-    casadi::MX U = opti.variable(N);
+    casadi::MX U = opti.variable(N); 
 
-    opti.set_domain(X, "integer");
+    opti.set_domain(X, "integer"); 
+    opti.set_domain(U, "real");    
+
+    // --- 3. Vincoli ---
+    
+    // Vincoli Binari e Pruning Costi
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 0; j < N; ++j) {
             opti.subject_to(X(i, j) >= 0);
             opti.subject_to(X(i, j) <= 1);
+            
+            // Se il costo del singolo arco supera il budget, forzalo a 0 (Pruning)
+            if (i == j || approx_graph[i][j].cost > max_cost) {
+                 opti.subject_to(X(i, j) == 0);
+            }
         }
     }
 
-    // --- Flow constraints ---
+    // Vincoli Flusso (Start/Goal/Vittime)
     for (size_t i = 0; i < N; ++i) {
-        casadi::MX out_degree = 0, in_degree = 0;
-        for (size_t j = 0; j < N; ++j) {
+        casadi::MX in_degree = 0;
+        casadi::MX out_degree = 0;
+        for(size_t j=0; j<N; ++j) {
+            in_degree += X(j, i);
             out_degree += X(i, j);
-            in_degree  += X(j, i);
         }
-        
-        if (i == 0) { 
-            // Start
+
+        if (i == 0) { // Start
             opti.subject_to(out_degree == 1);
-            opti.subject_to(in_degree  == 0);
-        } else if (i == N - 1) {
-            // Exit
-            opti.subject_to(in_degree  == 1);
+            opti.subject_to(in_degree == 0);
+        } else if (i == N - 1) { // Goal
+            opti.subject_to(in_degree == 1);
             opti.subject_to(out_degree == 0);
-        } else {
-            // Victims
-            opti.subject_to(out_degree <= 1);
+        } else { // Vittime
+            opti.subject_to(in_degree <= 1);
             opti.subject_to(in_degree == out_degree);
         }
-
-        // Loops
-        opti.subject_to(X(i, i) == 0);
     }
 
-    // --- Subtour deletion (MTZ) ---
-    casadi::MX dN = (double) N;
-
-    // U variables only for victims (indices 1 to N-2)
+    // Vincoli MTZ (Prevenzione Sottotour)
+    double bigM = (double)N;
     for (size_t i = 1; i < N - 1; ++i) {
         opti.subject_to(U(i) >= 2);
-        opti.subject_to(U(i) <= dN);
+        opti.subject_to(U(i) <= bigM);
     }
-
-    // MTZ constraints ONLY between victim nodes
-    for (size_t i = 1; i < N - 1; ++i) { 
+    for (size_t i = 1; i < N - 1; ++i) {
         for (size_t j = 1; j < N - 1; ++j) {
             if (i != j) {
-                opti.subject_to(U(j) >= U(i) + 1 - (dN + 1) * (1 - X(i, j)));
+                opti.subject_to(U(i) - U(j) + bigM * X(i, j) <= bigM - 1);
             }
         }
     }
 
-    // --- Objective: Maximize Reward (collected when LEAVING a victim) ---
+    // --- 4. Obiettivo ---
     casadi::MX total_reward = 0;
-    for (size_t i = 1; i < N - 1; ++i) {
-        double score_i = victims[i - 1].value;
-        for (size_t j = 1; j < N; ++j) {
-            if (i != j) {
-                total_reward += score_i * X(i, j);
-            }
-        }
-    }
-    opti.minimize(-total_reward);
+    casadi::MX total_dist = 0;
 
-    // --- Vincolo di Budget ---
-    casadi::MX total_path_cost = 0;
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 0; j < N; ++j) {
-            total_path_cost += approx_graph[i][j].cost * X(i, j);
+            total_dist += approx_graph[i][j].cost * X(i, j);
+            if (j > 0 && j < N - 1) {
+                total_reward += (double)victims[j - 1].value * X(i, j);
+            }
         }
     }
-    opti.subject_to(total_path_cost <= max_cost);
 
-    // --- Solver Setup ---
-    casadi::Dict opts, bonmin_opts;
-    // bonmin_opts["milp_strategy"] = "solve_to_optimality";
-    bonmin_opts["nlp_log_level"] = 0;
-    //bonmin_opts["time_limit"] = 60.0;
+    // Vincolo Budget Rigido
+    opti.subject_to(total_dist <= max_cost);
 
-    bonmin_opts["algorithm"] = "B-BB";
-    bonmin_opts["variable_selection"] = "most-fractional";
-    bonmin_opts["allowable_gap"] = 0.20;          
-    bonmin_opts["integer_tolerance"] = 1e-3;       
+    // Minimizzo (Reward negativo + piccolo costo distanza)
+    opti.minimize(-total_reward * 10.0 + total_dist * 1e-4); 
 
-    opti.solver("bonmin", opts, bonmin_opts);
+    // --- 5. Configurazione Solver (FIXED) ---
+    casadi::Dict casadi_opts;
+    casadi::Dict bonmin_opts;
+    
+    // Algoritmo standard Branch-and-Bound
+    bonmin_opts["algorithm"] = "B-BB"; 
+    
+    // Tolleranze e Gap
+    bonmin_opts["allowable_gap"] = 0.05; // 5% gap ok
+    bonmin_opts["integer_tolerance"] = 1e-4; 
+    
+    // Logging silenzioso
+    bonmin_opts["print_level"] = 0; 
+    bonmin_opts["nlp_log_level"] = 0; 
 
-    clipper::PathD final_path;
-    std::vector<int> sequence;
+    // TIMEOUT HARD
+    double timeout_sec = 10.0;
+    bonmin_opts["time_limit"] = timeout_sec; 
+    // RIMOSSA la riga "ipopt.max_cpu_time" che causava l'errore
 
-    try {
-        casadi::OptiSol sol = opti.solve();
-        // ROS_INFO("Optimization Successful! Score: %f", -sol.value(opti.f()));
+    casadi_opts["print_time"] = false;
 
+    opti.solver("bonmin", casadi_opts, bonmin_opts);
+
+    // --- 6. Funzione Ricostruzione Percorso ---
+    auto perform_reconstruction = [&](const casadi::DM& X_mat) {
+        final_path.clear();
+        sequence.clear();
         sequence.push_back(0);
-        size_t i = 0;
-        while (i != N - 1) {
-            for (size_t j = 0; j < N; ++j) {
-                if (static_cast<double>(sol.value(X(i, j))) > 0.5) {
-                    auto segment = approx_graph[i][j].path;
-                    if (i > j) {
-                        std::reverse(segment.begin(), segment.end());
-                    }
+        
+        size_t curr = 0;
+        std::vector<bool> visited(N, false);
+        visited[0] = true;
 
-                    if (final_path.empty()) {
-                        final_path.insert(final_path.end(), segment.begin(), segment.end());
+        for (size_t step = 0; step < N + 2; ++step) {
+            if (curr == N - 1) break; // Arrivati al goal
+
+            bool found_next = false;
+            for (size_t next = 0; next < N; ++next) {
+                if (double(X_mat(curr, next)) > 0.5) {
+                    
+                    if (visited[next] && next != N-1) continue; // Evita cicli
+
+                    auto segment = approx_graph[curr][next].path;
+                    if (segment.empty()) {
+                         // Fallback se segmento vuoto
+                         clipper::PointD p = approx_graph[curr][next].path.empty() ? 
+                            clipper::PointD{0,0} : segment[0];
+                         final_path.push_back(p);
                     } else {
-                        final_path.insert(final_path.end(), segment.begin() + 1, segment.end());
+                        // Inverti se necessario
+                        if (curr > next) std::reverse(segment.begin(), segment.end());
+                        
+                        // Appendi punti
+                        if (final_path.empty()) final_path.insert(final_path.end(), segment.begin(), segment.end());
+                        else final_path.insert(final_path.end(), segment.begin() + 1, segment.end());
                     }
 
-                    sequence.push_back(j);
-                    i = j;
+                    visited[next] = true;
+                    sequence.push_back(next);
+                    curr = next;
+                    found_next = true;
                     break;
                 }
             }
+            if (!found_next) break; // Percorso interrotto
         }
+    };
+
+    // --- 7. Esecuzione ---
+    try {
+        casadi::OptiSol sol = opti.solve();
+        // SUCCESSO: Soluzione ottima trovata
+        perform_reconstruction(sol.value(X));
 
     } catch (const std::exception& e) {
-        ROS_ERROR("CasADi Optimization Exception: %s", e.what());
+        std::string err_msg = e.what();
+        
+        // TIMEOUT: Tenta di recuperare la "Miglior soluzione trovata finora"
+        if (err_msg.find("LIMIT_EXCEEDED") != std::string::npos) {
+            ROS_WARN("MILP Timeout (%fs). Recupero soluzione parziale...", timeout_sec);
+            try {
+                // opti.debug().value(X) contiene l'ultimo intero valido trovato dal B-BB
+                perform_reconstruction(opti.debug().value(X));
+                
+                // Verifica se la soluzione recuperata è valida (arriva alla fine?)
+                if (sequence.back() != (int)N - 1) {
+                    ROS_ERROR("Soluzione parziale non valida (non raggiunge il goal).");
+                    final_path.clear(); sequence.clear();
+                }
+            } catch (...) {
+                ROS_ERROR("Impossibile recuperare dati di debug.");
+            }
+        } else {
+            // ALTRI ERRORI (es. Infeasible)
+            ROS_ERROR("MILP Failed: %s", e.what());
+        }
     }
 
     return {final_path, sequence};
 }
-
 void
 VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, const Roadmap& roadmap) {
     approx_graph.resize( points.size() );
