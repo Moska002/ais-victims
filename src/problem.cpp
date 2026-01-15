@@ -55,7 +55,7 @@ VictimsProblem::initialize(ros::NodeHandle& nh) {
     obstacles  = clipper::InflatePaths(obstacles_list, ROBOT_OFFSET, 
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     );
-    obstacles_roadmap = clipper::InflatePaths(obstacles_list, 1.5 * ROBOT_OFFSET, 
+    obstacles_roadmap = clipper::InflatePaths(obstacles_list, 1.5 *  ROBOT_OFFSET, 
         clipper::JoinType::Bevel, clipper::EndType::Polygon
     );
 
@@ -345,10 +345,36 @@ VictimsProblem::solve_milp(double max_cost) {
         // Se arriviamo qui, è successo qualcosa di grave (non solo un fail del solver)
         ROS_WARN("Exception non gestita: %s. Tento recupero values...", e.what());
         try {
-            // Tentativo disperato di leggere i valori attuali
-            perform_reconstruction(opti.value(X));
+            // 1. Recupera il percorso
+            // Usa opti.debug().value(X) che è più sicuro in caso di crash rispetto a opti.value(X)
+            perform_reconstruction(opti.debug().value(X)); 
+            
+            // 2. VALIDAZIONE (La parte nuova fondamentale)
+            double recovered_cost = 0.0;
+            if (!sequence.empty()) {
+                int prev = sequence[0];
+                for (size_t k = 1; k < sequence.size(); ++k) {
+                    int curr = sequence[k];
+                    recovered_cost += approx_graph[prev][curr].cost;
+                    prev = curr;
+                }
+            }
+
+            // Se il costo sfora il budget (con piccola tolleranza), BUTTA TUTTO
+            if (recovered_cost > max_cost + 1.0) { // +1 metro tolleranza
+                ROS_ERROR("Soluzione recuperata NON valida: Costo %.2f > Budget %.2f", recovered_cost, max_cost);
+                final_path.clear();
+                sequence.clear();
+            } else if (!sequence.empty() && sequence.back() == (int)N - 1) {
+                ROS_INFO("Soluzione recuperata valida (Costo: %.2f)", recovered_cost);
+            } else {
+                ROS_ERROR("Soluzione recuperata incompleta (non raggiunge il goal).");
+                final_path.clear(); sequence.clear();
+            }
+
         } catch (...) {
             ROS_ERROR("Impossibile recuperare soluzione.");
+            final_path.clear(); sequence.clear();
         }
     }
 
@@ -372,6 +398,8 @@ VictimsProblem::build_approx_graph(const std::vector<clipper::PointD>& points, c
             }
         }
     }
+    ROS_INFO("Approx graph cost: %f.", approx_graph[0][points.size()-1].cost);
+
 }
 
 clipper::PathD

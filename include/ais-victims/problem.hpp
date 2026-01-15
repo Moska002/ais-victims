@@ -49,7 +49,7 @@ public:
     const double ROBOT_OFFSET{0.35};
 private:
     const ros::Duration TIMEOUT{10.0};
-    const int APPROX_SIDES{64};
+    const int APPROX_SIDES{16};
 
     clipper::PathsD
     clip_obstacles_to_boundaries(const clipper::PathD& boundaries, const clipper::PathsD& obstacles);
