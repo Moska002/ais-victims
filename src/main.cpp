@@ -162,13 +162,25 @@ int main(int argc, char* argv[]) {
     cv::imwrite("base.png", problem_img);
 
     ROS_INFO("Constructing %s roadmap", roadmap_string.c_str());
-    cv::Mat p_img = problem_img.clone();
+    auto roadmap_start = std::chrono::steady_clock::now();
     roadmap->create(problem.borders, problem.obstacles_roadmap, key_points);
+    auto roadmap_end = std::chrono::steady_clock::now();
+    double roadmap_time_ms = std::chrono::duration<double, std::milli>(roadmap_end - roadmap_start).count();
+    ROS_INFO("Roadmap completed in %f ms", roadmap_time_ms);
+    
+    cv::Mat p_img = problem_img.clone();
     draw::drawRoadmap(*roadmap, p_img, cv::Scalar(255, 0, 255),cv::Scalar(255, 0, 0));
     cv::imwrite("roadmap.png", p_img);
 
     ROS_INFO("Building and solving Orienteering problem");
+
+    auto dijkstra_start = std::chrono::steady_clock::now();
     problem.build_approx_graph(key_points, *roadmap);
+    auto dijkstra_end = std::chrono::steady_clock::now();
+    double dijkstra_time_ms = std::chrono::duration<double, std::milli>(dijkstra_end - dijkstra_start).count();
+
+    ROS_INFO("Dijkstra completed in %f ms", dijkstra_time_ms);
+
     cv::Mat graph_img = problem_img.clone();
     for (size_t i = 0; i < problem.approx_graph.size(); ++i) {
         for (size_t j = 1; j < problem.approx_graph.size(); ++j) {
@@ -185,7 +197,7 @@ int main(int argc, char* argv[]) {
         std::tie(final_path, sequence)= problem.solve_milp(max_cost);
     }
     auto solver_end = std::chrono::steady_clock::now();
-    double solver_time_ms =std::chrono::duration<double, std::milli>(solver_end - solver_start).count();
+    double solver_time_ms = std::chrono::duration<double, std::milli>(solver_end - solver_start).count();
     
     ROS_INFO("Solver execution time: %.3f ms", solver_time_ms);
 
@@ -197,8 +209,6 @@ int main(int argc, char* argv[]) {
             ROS_INFO("Path Step: %d -> %d", sequence[i], sequence[i + 1]);
         }
     }
-
-    // draw::drawPolyline(final_path, false, img, cv::Scalar(255, 255, 255));
     
     // Remove first, last and all contiguos duplicates
     clipper::PathD cleared_path{};
@@ -208,26 +218,18 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    auto multi_start = std::chrono::steady_clock::now();
     auto paths = dubins::multipoint_path_without_intersections(
-        {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
-        {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
-        cleared_path,
-        problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
-        10, 4
-    );
-    if (paths.has_value()) {
-        cv::Mat curve = problem_img.clone();
-        draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
-        cv::imwrite("base_curve.png", curve);
-    }
-
-    paths = dubins::multipoint_path_without_intersections(
         {problem.start_gate.position.x, problem.start_gate.position.y, problem.start_gate.angle},
         {problem.exit_gate.position.x, problem.exit_gate.position.y, problem.exit_gate.angle}, 
         problem.filter_path(cleared_path, key_points),
         problem.MAX_TRAJECTORY_CURVE, problem.borders, problem.obstacles, 
         10, 4
     );
+    auto multi_end = std::chrono::steady_clock::now();
+    double multi_time_ms = std::chrono::duration<double, std::milli>(multi_end - multi_start).count();
+
+    ROS_INFO("Multipoint execution time: %.3f ms", multi_time_ms);
     if (paths.has_value()) {
         cv::Mat curve = problem_img.clone();
         draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
@@ -239,7 +241,6 @@ int main(int argc, char* argv[]) {
     } else {
         ROS_WARN("No viable Dubins path found");
     }
-
 
     ROS_INFO("--- END ---");
 }

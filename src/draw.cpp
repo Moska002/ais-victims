@@ -18,10 +18,10 @@ draw::drawVictimsProblem(const VictimsProblem& problem, cv::Mat& img) {
         int y = int(cy - victim.position.y * draw::SCALE);
         
         cv::putText(
-            img, std::to_string(v_idx), 
+            img, std::to_string(v_idx) + " (" + std::to_string(victim.value) + ")", 
             cv::Point(x, y), 
-            cv::FONT_HERSHEY_SIMPLEX, 1.0, 
-            cv::Scalar(255, 0, 0), 2
+            cv::FONT_HERSHEY_SIMPLEX, 0.5, 
+            cv::Scalar(255, 255, 255), 1
         );
         v_idx++;
     }
