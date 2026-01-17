@@ -16,10 +16,8 @@ public:
     void create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles, 
                 const std::vector<clipper::PointD>& key_points) override;
 
-    // Voronoi diagram type
     using VoronoiDiagram = bp::voronoi_diagram<double>;
     
-    // Convert clipper points to boost polygon points
     struct BoostPoint {
         int x, y;
         BoostPoint(int x_, int y_) : x(x_), y(y_) {}
@@ -32,50 +30,28 @@ public:
     };
 private:
     
-    // Scaling factor for converting double to int coordinates
     static constexpr double SCALE_FACTOR = 1.0e6;
     
-    // Convert clipper point to boost point
     BoostPoint to_boost_point(const clipper::PointD& p) const;
-    
-    // Convert boost point back to clipper point
     clipper::PointD to_clipper_point(double x, double y) const;
-    
-    // Extract obstacle segments from paths
+
     std::vector<BoostSegment> extract_segments(const clipper::PathsD& obstacles) const;
     
-    // Extract valid Voronoi edges and create graph
-    void extract_voronoi_edges(const VoronoiDiagram& vd, 
-                               const clipper::PathD& boundaries,
-                               const clipper::PathsD& obstacles);
+    void extract_voronoi_edges(const VoronoiDiagram& vd, const clipper::PathD& boundaries, const clipper::PathsD& obstacles);
 
     clipper::PointD get_voronoi_midpoint(const VoronoiDiagram::edge_type& edge) const;
     
-    // Check if a point is inside the boundaries
-    bool is_inside_boundaries(const clipper::PointD& point, 
-                             const clipper::PathD& boundaries) const;
+    bool is_inside_boundaries(const clipper::PointD& point, const clipper::PathD& boundaries) const;
     
-    // Check if a segment intersects with any obstacle (simple line check)
-    bool line_intersects_obstacles(const clipper::PointD& p1, 
-                                   const clipper::PointD& p2,
-                                   const clipper::PathsD& obstacles) const;
+    bool line_intersects_obstacles(const clipper::PointD& p1, const clipper::PointD& p2, const clipper::PathsD& obstacles) const;
     
-    // Find or create a vertex at the given position
     Vertex* find_or_create_vertex(const clipper::PointD& point);
     
-    // Connect key points to the nearest graph vertices
-    void connect_key_points(const std::vector<clipper::PointD>& key_points,
-                           const clipper::PathD& boundaries,
-                           const clipper::PathsD& obstacles);
-    
-    // Maximum edge length to consider (to avoid infinite edges)
-    double max_edge_length = 1000.0;
-    
-    // Tolerance for vertex merging
+    void connect_key_points(const std::vector<clipper::PointD>& key_points, const clipper::PathD& boundaries, const clipper::PathsD& obstacles);
+
     double vertex_merge_tolerance = 0.01;
 };
 
-// Traits for boost::polygon
 namespace boost { namespace polygon {
     template <>
     struct geometry_concept<Voronoi::BoostPoint> {

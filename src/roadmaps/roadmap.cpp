@@ -12,9 +12,7 @@ Vertex::add_edge(Vertex& v) {
 
 bool
 Vertex::is_connected_with(const Vertex& q) const {
-    // Iterate through all edges (pointers) to see if any point to q
     for (const auto* neighbor_ptr : edges) {
-        // Compare the memory addresses of the neighbor and q
         if (neighbor_ptr == &q) {
             return true;
         }
@@ -39,7 +37,7 @@ Roadmap::get_k_nearests(const Vertex& v, int k) {
         double d = distance(v.coord, other.coord);
         dist_list.emplace_back(d, &other);
     }
-    // Sort the list by distance (increseasing order)
+    // Sort the list by distance
     std::sort(dist_list.begin(), dist_list.end(),
               [](auto& a, auto& b){ return a.first < b.first; });
     // Take the first k elements
@@ -53,7 +51,6 @@ Roadmap::get_k_nearests(const Vertex& v, int k) {
 
 std::tuple<clipper::PathD, double>
 Roadmap::dijkstra(const clipper::PointD& start, const clipper::PointD& goal) const {
-    // Dijkstra's algorithm implementation
     std::unordered_map<const Vertex*, double> dist;
     std::unordered_map<const Vertex*, const Vertex*> prev;
     auto cmp = [&dist](const Vertex* left, const Vertex* right) { return dist[left] > dist[right]; };

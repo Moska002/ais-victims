@@ -13,7 +13,7 @@ namespace clipper = Clipper2Lib;
 
 constexpr double TWOPI = 2.0 * M_PI;
 
-// ----------------- Utility Functions -----------------
+// Utility Functions
 inline double mod2pi(double theta) {
     while (theta < 0) theta += TWOPI;
     while (theta >= TWOPI) theta -= TWOPI;
@@ -52,9 +52,9 @@ public:
     static DubinsPoint circline(double s, DubinsPoint start, double k);
 };
 
-// ----------------- Dubins Curve -----------------
 using RefTuple = std::tuple<std::vector<double>, std::vector<double>, std::vector<double>, std::vector<double>, std::vector<double>>;
 
+// Dubins Curve
 class DubinsCurve {
 public:
     DubinsArc a1, a2, a3;
@@ -75,7 +75,7 @@ public:
     clipper::PathD dubins_to_path(int pts_per_arc) const;
 };
 
-// ----------------- Scaling Functions -----------------
+// Scaling Functions
 std::tuple<double, double, double, double> scaleToStandard(
     DubinsPoint start,
     DubinsPoint finish,
@@ -87,7 +87,7 @@ std::tuple<double, double, double> scaleFromStandard(
     double sc_s1, double sc_s2, double sc_s3
 );
 
-// ----------------- Dubins Primitives -----------------
+// Dubins Primitives
 using PrimitiveFn = bool(*)(double,double,double,double&,double&,double&);
 bool LSL(double th0, double thf, double Kmax, double &s1, double &s2, double &s3);
 bool RSR(double th0, double thf, double Kmax, double &s1, double &s2, double &s3);

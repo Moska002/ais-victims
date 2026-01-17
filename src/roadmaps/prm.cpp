@@ -65,7 +65,7 @@ PRM::add_node(clipper::PointD coord) {
 Vertex 
 PRM::sample_vertex(const clipper::PathD& boundaries, const clipper::PathsD& obstacles) {
     
-    //Compute buonding box margins
+    //Compute bounding box margins
     double min_x = boundaries[0].x, max_x = boundaries[0].x;
     double min_y = boundaries[0].y, max_y = boundaries[0].y;
 

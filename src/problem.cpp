@@ -107,7 +107,6 @@ VictimsProblem::solve_bruteforce(double max_cost)
     double best_cost  = 0.0;
     std::vector<int> best_sequence;
 
-    // Victim indices are [1 .. N-2]
     std::vector<int> victim_indices;
     for (size_t i = 1; i <= num_victims; ++i) {
         victim_indices.push_back(i);
@@ -132,7 +131,7 @@ VictimsProblem::solve_bruteforce(double max_cost)
                 double cost = 0.0;
                 double score = 0.0;
 
-                int prev = 0; // start
+                int prev = 0;
 
                 bool feasible = true;
 
@@ -146,7 +145,6 @@ VictimsProblem::solve_bruteforce(double max_cost)
                     prev = v;
                 }
 
-                // Add exit leg
                 cost += approx_graph[prev][N - 1].cost;
 
                 if (!feasible || cost > max_cost)
@@ -160,7 +158,7 @@ VictimsProblem::solve_bruteforce(double max_cost)
                     best_sequence.push_back(0);
                     for (int v : subset)
                         best_sequence.push_back(v);
-                    best_sequence.push_back(N - 1); // exit
+                    best_sequence.push_back(N - 1);
                 }
 
             } while (std::next_permutation(subset.begin(), subset.end()));
@@ -168,7 +166,7 @@ VictimsProblem::solve_bruteforce(double max_cost)
         } while (std::prev_permutation(select.begin(), select.end()));
     }
 
-    // --- Reconstruct full geometric path ---
+    // Reconstruct path
     clipper::PathD final_path;
     int prev = 0;
 
@@ -189,16 +187,16 @@ VictimsProblem::solve_bruteforce(double max_cost)
 
     return {final_path, best_sequence};
 }
+
 std::pair<clipper::PathD, std::vector<int>>
 VictimsProblem::solve_milp(double max_cost) {
     size_t N = approx_graph.size();
     
-    // --- 1. Variabili di Ritorno ---
+    // Returns
     clipper::PathD final_path;
     std::vector<int> sequence;
 
-    // --- 2. Setup Modello CasADi ---
-    // Inizializza come problema conico (lineare)
+    // Variable setup
     casadi::Opti opti("conic");
     
     casadi::MX X = opti.variable(N, N);
@@ -206,23 +204,20 @@ VictimsProblem::solve_milp(double max_cost) {
 
     opti.set_domain(X, "integer"); 
     opti.set_domain(U, "real");    
-
-    // --- 3. Vincoli ---
     
-    // Binari + Pruning (Fondamentale per N=30)
+    // Binary constraint
     for (size_t i = 0; i < N; ++i) {
         for (size_t j = 0; j < N; ++j) {
             opti.subject_to(X(i, j) >= 0);
             opti.subject_to(X(i, j) <= 1);
             
-            // Pruning aggressivo: se l'arco supera il budget, rimuovilo
             if (i == j || approx_graph[i][j].cost > max_cost) {
-                 opti.subject_to(X(i, j) == 0);
+                opti.subject_to(X(i, j) == 0);
             }
         }
     }
 
-    // Flusso
+    // Flow constraint
     for (size_t i = 0; i < N; ++i) {
         casadi::MX in_degree = 0;
         casadi::MX out_degree = 0;
@@ -231,33 +226,36 @@ VictimsProblem::solve_milp(double max_cost) {
             out_degree += X(i, j);
         }
 
-        if (i == 0) { // Start
+        if (i == 0) {
+            // Start
             opti.subject_to(out_degree == 1);
             opti.subject_to(in_degree == 0);
-        } else if (i == N - 1) { // Goal
+        } else if (i == N - 1) {
+            // Goal
             opti.subject_to(in_degree == 1);
             opti.subject_to(out_degree == 0);
-        } else { // Vittime
+        } else {
+            // Victims
             opti.subject_to(in_degree <= 1);
             opti.subject_to(in_degree == out_degree);
         }
     }
 
     // MTZ Constraints
-    double bigM = (double)N;
+    double dN = (double) N;
     for (size_t i = 1; i < N - 1; ++i) {
         opti.subject_to(U(i) >= 2);
-        opti.subject_to(U(i) <= bigM);
+        opti.subject_to(U(i) <= dN);
     }
     for (size_t i = 1; i < N - 1; ++i) {
         for (size_t j = 1; j < N - 1; ++j) {
             if (i != j) {
-                opti.subject_to(U(i) - U(j) + bigM * X(i, j) <= bigM - 1);
+                opti.subject_to(U(i) - U(j) + dN * X(i, j) <= dN - 1);
             }
         }
     }
 
-    // --- 4. Obiettivo ---
+    // Objective
     casadi::MX total_reward = 0;
     casadi::MX total_dist = 0;
 
@@ -270,27 +268,27 @@ VictimsProblem::solve_milp(double max_cost) {
         }
     }
 
+    // Max-cost constraint
     opti.subject_to(total_dist <= max_cost);
-    // Peso molto alto sul reward per evitare che il solver si "accontenti"
+
     opti.minimize(-total_reward ); 
     //* 100.0 + total_dist * 1e-4
     // --- 5. Configurazione Solver (CBC ROBUST) ---
     casadi::Dict casadi_opts;
     casadi::Dict cbc_opts;
     
-    // CRUCIALE: Evita che CasADi lanci eccezioni se CBC si ferma per timeout/gap
+    // CasADi does not throw exception when timing out
     casadi_opts["error_on_fail"] = false; 
-    casadi_opts["print_time"] = true; // Vediamo quanto ci mette
+    casadi_opts["print_time"] = true;
 
-    // Opzioni CBC
-    //cbc_opts["seconds"] = 60.0;         // 60 secondi per 30 vittime è il minimo sindacale
-    cbc_opts["logLevel"] = 1;           // Abilitiamo il log per vedere se sta lavorando
-    cbc_opts["allowableGap"] = 0.05;    // 5% gap
+    //cbc_opts["seconds"] = 60.0;
+    cbc_opts["logLevel"] = 1;
+    cbc_opts["allowableGap"] = 0.05;  
     // cbc_opts["ratioGap"] = 0.05;     
     
     opti.solver("cbc", casadi_opts, cbc_opts);
 
-    // --- 6. Ricostruzione ---
+    // Path reconstruction
     auto perform_reconstruction = [&](const casadi::DM& X_mat) {
         final_path.clear();
         sequence.clear();
@@ -304,7 +302,7 @@ VictimsProblem::solve_milp(double max_cost) {
             if (curr == N - 1) break; 
             bool found_next = false;
             for (size_t next = 0; next < N; ++next) {
-                // Soglia leggermente più alta per evitare rumore numerico
+                
                 if (double(X_mat(curr, next)) > 0.9) {
                     
                     if (visited[next] && next != N-1) continue;
@@ -330,26 +328,22 @@ VictimsProblem::solve_milp(double max_cost) {
         }
     };
 
-    // --- 7. Esecuzione ---
+    // Solve
     try {
         casadi::OptiSol sol = opti.solve();
         
-        // Controlliamo lo stato di ritorno direttamente
         std::string status = sol.stats().at("return_status").to_string();
         ROS_INFO("CBC Status: %s", status.c_str());
 
-        // Con "error_on_fail"=false, arriviamo qui anche se non è "Success"
         perform_reconstruction(sol.value(X));
 
     } catch (const std::exception& e) {
         // Se arriviamo qui, è successo qualcosa di grave (non solo un fail del solver)
-        ROS_WARN("Exception non gestita: %s. Tento recupero values...", e.what());
+        ROS_WARN("Exception: %s. Trying to get values anyways", e.what());
         try {
-            // 1. Recupera il percorso
-            // Usa opti.debug().value(X) che è più sicuro in caso di crash rispetto a opti.value(X)
             perform_reconstruction(opti.debug().value(X)); 
             
-            // 2. VALIDAZIONE (La parte nuova fondamentale)
+            // Need to validate the recovered data
             double recovered_cost = 0.0;
             if (!sequence.empty()) {
                 int prev = sequence[0];
@@ -360,8 +354,7 @@ VictimsProblem::solve_milp(double max_cost) {
                 }
             }
 
-            // Se il costo sfora il budget (con piccola tolleranza), BUTTA TUTTO
-            if (recovered_cost > max_cost + 1.0) { // +1 metro tolleranza
+            if (recovered_cost > max_cost + 1.0) {
                 ROS_ERROR("Soluzione recuperata NON valida: Costo %.2f > Budget %.2f", recovered_cost, max_cost);
                 final_path.clear();
                 sequence.clear();

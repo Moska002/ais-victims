@@ -18,21 +18,18 @@ is_point_inside_polygon(const clipper::PointD& point, const clipper::PathD& poly
         double xi = polygon[i].x, yi = polygon[i].y;
         double xj = polygon[j].x, yj = polygon[j].y;
         
-        // Check if point lies on the edge
         double minx = std::min(xi, xj);
         double maxx = std::max(xi, xj);
         double miny = std::min(yi, yj);
         double maxy = std::max(yi, yj);
         
         if (px >= minx && px <= maxx && py >= miny && py <= maxy) {
-            // Check collinearity using cross product
             double cross = (xj - xi) * (py - yi) - (yj - yi) * (px - xi);
-            if (std::abs(cross) < 1e-10) { // tolerance for floating point
-                return true; // Point is on the boundary
+            if (std::abs(cross) < 1e-10) {
+                return true;
             }
         }
-        
-        // Ray casting algorithm
+
         bool intersect = ((yi >= py) != (yj >= py)) && 
                         (px <= (xj - xi) * (py - yi) / (yj - yi) + xi);
         if (intersect) inside = !inside;
