@@ -42,7 +42,7 @@ If issues arise, it is recommended to use the precompiled tar package.
 
 2. **Launch the simulation** Start Gazebo and RViz by running:
    ```bash
-  roslaunch ais-victims multiple_robots.launch
+   roslaunch ais-victims multiple_robots.launch
 
 3. **Open a second terminal** 
    ```bash
