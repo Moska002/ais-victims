@@ -42,7 +42,7 @@ If issues arise, it is recommended to use the precompiled tar package.
 
 2. **Launch the simulation** Start Gazebo and RViz by running:
    ```bash
-      roslaunch ais-victims multiple_robots.launch
+   roslaunch ais-victims multiple_robots.launch
 
 3. **Open a second terminal** 
    ```bash
@@ -52,17 +52,25 @@ If issues arise, it is recommended to use the precompiled tar package.
    ```bash
    rosrun ais-victims roadmap [prm|voronoi] [brute|milp] [max_cost]
 
-Possible parameters:
-- prm or voronoi: selects the roadmap generation method.
-- brute or milp: selects the optimization strategy.
-- max_cost: specifies the maximum allowable traversal cost (budget).
+```md
+**Possibile Parameters**
+
+| Name                 | Description                                   |
+|----------------------|-----------------------------------------------|
+| `prm` `voronoi`      | Roadmap generation method                     |
+| `brute` `milp`       | Optimization strategy for victim selection    |
+| `max_cost          ` | Maximum allowable traversal cost (budget)     |
 
 5. **Visualize generated images** Open an addtional terminal and run 
    ```bash
     eog <image_name>.png 
 
-Possible images:
-- roadmap.png — roadmap structure
-- graph.png — generated graph
-- filtered_curve.png — smoothed Dubins trajectory
-- base.png — environment overview wth only keyp points and obstacoles
+```md
+**Generated Outputs**
+
+| File name            | Description                                   |
+|----------------------|-----------------------------------------------|
+| `roadmap.png`        | Roadmap structure                             |
+| `graph.png`          | High-level planning graph                     |
+| `filtered_curve.png` | Smoothed curvature-constrained trajectory     |
+| `base.png`           | Environment with keypoints and obstacles      |
