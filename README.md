@@ -5,6 +5,9 @@ Elia Avanzolini
 Alejandro Enrique Barbi  
 Alessandro Moscatelli  
 
+
+## Description
+
 This repository contains the complete codebase developed for the project of the course **Robot Planning and its Applications** at the **University of Trento (UniTN)**, Academic Year **2025/2026**.  
 The project focuses on autonomous navigation and rescue planning, combining roadmap-based motion planning, combinatorial optimization, and curvature-constrained trajectory generation.
 
