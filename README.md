@@ -1,1 +1,68 @@
-# ais-victims
+# Loco-nav
+
+## Authors
+Elia Avanzolini  
+Alejandro Enrique Barbi  
+Alessandro Moscatelli  
+
+This repository contains the complete codebase developed for the project of the course **Robot Planning and its Applications** at the **University of Trento (UniTN)**, Academic Year **2025/2026**.  
+The project focuses on autonomous navigation and rescue planning, combining roadmap-based motion planning, combinatorial optimization, and curvature-constrained trajectory generation.
+
+---
+
+## Installation
+
+The project relies on Docker to ensure a reproducible and isolated environment.
+
+1. **Install Docker** Follow the official installation guide available at:  
+   https://github.com/idra-lab/loco_nav/blob/master/install_docker_windows.md
+
+2. **Pull the Docker image**
+   ```bash
+   docker pull eliaavanzolini/trento-lab-framework:v1.0-elia
+
+3. **Install LocoNav** Follow the instructions provided in the official repository:
+   https://github.com/mfocchi/loco_nav
+
+4. **Install CasADi** Install CasADi along with the CBC solver by following the guide:
+
+   https://github.com/casadi/casadi
+
+If issues arise, it is recommended to use the precompiled tar package.
+
+5. **Clone this repository and initialize submodules** 
+    ```bash
+    git clone --recurse-submodules <repository_url>
+
+## Running the code
+
+1. **Start the Docker environment** Access the Docker container using the alias:  
+   ```bash
+   lab_planning
+
+2. **Launch the simulation** Start Gazebo and RViz by running:
+   ```bash
+  roslaunch ais-victims multiple_robots.launch
+
+3. **Open a second terminal** 
+   ```bash
+   dock-other
+
+4. **Run the planning node** 
+   ```bash
+   rosrun ais-victims roadmap [prm|voronoi] [brute|milp] [max_cost]
+
+Possible parameters:
+- prm or voronoi: selects the roadmap generation method.
+- brute or milp: selects the optimization strategy.
+- max_cost: specifies the maximum allowable traversal cost (budget).
+
+5. **Visualize generated images** Open an addtional terminal and run 
+   ```bash
+    eog <image_name>.png 
+
+Possible images:
+- roadmap.png — roadmap structure
+- graph.png — generated graph
+- filtered_curve.png — smoothed Dubins trajectory
+- base.png — environment overview wth only keyp points and obstacoles
