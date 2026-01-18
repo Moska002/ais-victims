@@ -53,7 +53,7 @@ If issues arise, it is recommended to use the precompiled tar package.
 
 4. **Run the planning node** 
    ```bash
-   rosrun ais-victims roadmap [prm|voronoi] [brute|milp] [max_cost]
+   rosrun ais-victims roadmap [prm|voronoi] [brute|milp] [max_cost] 
 
 ### Command Parameters
 
@@ -67,8 +67,7 @@ If issues arise, it is recommended to use the precompiled tar package.
    ```bash
     eog <image_name>.png 
 
-```md
-**Generated Outputs**
+### Generated Outputs 
 
 | File name            | Description                                   |
 |----------------------|-----------------------------------------------|
