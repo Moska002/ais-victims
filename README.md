@@ -55,14 +55,13 @@ If issues arise, it is recommended to use the precompiled tar package.
    ```bash
    rosrun ais-victims roadmap [prm|voronoi] [brute|milp] [max_cost]
 
-```md
-**Possibile Parameters**
+### Command Parameters
 
-| Name                 | Description                                   |
+| Parameter            | Description                                   |
 |----------------------|-----------------------------------------------|
-| `prm` `voronoi`      | Roadmap generation method                     |
-| `brute` `milp`       | Optimization strategy for victim selection    |
-| `max_cost          ` | Maximum allowable traversal cost (budget)     |
+| `prm` \| `voronoi`   | Roadmap generation method                     |
+| `brute` \| `milp`    | Optimization strategy for victim selection    |
+| `max_cost`           | Maximum allowable traversal cost (budget)     |
 
 5. **Visualize generated images** Open an addtional terminal and run 
    ```bash
