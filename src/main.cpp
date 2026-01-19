@@ -97,8 +97,13 @@ int main(int argc, char* argv[]) {
     ROS_INFO("--- START ---");
     
     if ( argc < 4 ) {
-        ROS_ERROR("Usage: roadmap [prm|voronoi] [brute|milp] [cost]");
+        ROS_ERROR("Usage: roadmap [prm|voronoi] [brute|milp] [cost] <velocity>");
         return 1;
+    }
+
+    double robot_vel = 0.3;
+    if (argc == 5) {
+        robot_vel = std::stod(argv[4]);
     }
 
     double max_cost  = std::stod(argv[3]);
@@ -235,9 +240,9 @@ int main(int argc, char* argv[]) {
         draw::drawDubinsCurves(*paths, curve, cv::Scalar(255, 0, 255));
         cv::imwrite("filtered_curve.png", curve);
 
-        rviz_pub.publish(buildRVizPath(*paths, 0.3, 0.01));
-        // std::thread t{publishPath, std::cref(*paths), 0.3, 0.01, std::ref(ref_pub)};
-        // t.join();
+        rviz_pub.publish(buildRVizPath(*paths, robot_vel, 0.01));
+        std::thread t{publishPath, std::cref(*paths), robot_vel, 0.01, std::ref(ref_pub)};
+        t.join();
     } else {
         ROS_WARN("No viable Dubins path found");
     }

@@ -4,6 +4,7 @@
 #include <ais-victims/utils.hpp>
 
 #include <std_msgs/Int32.h> 
+#include <nav_msgs/Odometry.h>
 #include <geometry_msgs/PoseArray.h>
 #include <geometry_msgs/Pose.h>
 #include <geometry_msgs/Polygon.h>
@@ -26,7 +27,10 @@ polygon_to_clipper_path(const std::vector<geometry_msgs::Point32>& polygon) {
 
 void
 VictimsProblem::initialize(ros::NodeHandle& nh) {
-    start_gate = {{.0, .0}, .0};
+    auto start_raw = utils::get_from_topic<nav_msgs::Odometry>("/limo0/odom", nh, TIMEOUT);
+    auto [sr, sp, sy] = utils::quaternion_to_RPY(start_raw.pose.pose.orientation);
+    start_gate = {{start_raw.pose.pose.position.x, start_raw.pose.pose.position.y}, sy};
+    // ROS_INFO("%f, %f - %f", start_gate.position.x, start_gate.position.y, start_gate.angle);
 
     auto exit_raw  = utils::get_from_topic<geometry_msgs::PoseArray>("/gates", nh, TIMEOUT).poses[0];
     auto [er, ep, ey] = utils::quaternion_to_RPY(exit_raw.orientation);
