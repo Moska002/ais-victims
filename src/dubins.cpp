@@ -293,26 +293,25 @@ dubins::multipoint_path_without_intersections(
     // Point list
     std::vector<DubinsPoint> base;
     base.push_back(start);
-    for (auto& p : midpoints)
+    for (auto& p : midpoints) {
         base.emplace_back(p.x, p.y, 0.0);
+    }
     base.push_back(finish);
 
     const int N = base.size();
 
-    // Structure to store DP cell info
+    // Store cell info
     struct DPCell {
         double cost = std::numeric_limits<double>::max();
         int parent_idx = -1;
         std::optional<dubins::DubinsCurve> curve;  // Curve from parent to this cell
     };
 
-    /* ----------------------------------------------------
-       Helper: solve_dp_inner - returns best path curves
-    ---------------------------------------------------- */
+    // solve_dp_inner: returns best path curves
     auto solve_dp_inner = [&](const std::vector<std::vector<double>>& headings) 
         -> std::pair<double, std::vector<dubins::DubinsCurve>> {
         
-        // Initialize DP table
+        // Initialize table
         std::vector<std::vector<DPCell>> dp(N);
 
         for (int i = 0; i < N; ++i) {
@@ -321,7 +320,7 @@ dubins::multipoint_path_without_intersections(
 
         dp[0][0].cost = 0.0;
 
-        // Forward DP pass
+        // Forward pass
         for (int i = 1; i < N; ++i) {
             for (size_t j = 0; j < headings[i].size(); ++j) {
                 DubinsPoint to{
@@ -364,7 +363,7 @@ dubins::multipoint_path_without_intersections(
         if (best_cost == std::numeric_limits<double>::max())
             return {best_cost, {}};
 
-        // Backtrack and extract curves along the optimal path
+        // Extract curves along the optimal path
         std::vector<dubins::DubinsCurve> path_curves;
         path_curves.reserve(N - 1);
         
@@ -373,28 +372,27 @@ dubins::multipoint_path_without_intersections(
             if (dp[i][curr_idx].curve.has_value()) {
                 path_curves.push_back(*dp[i][curr_idx].curve);
             } else {
-                return {std::numeric_limits<double>::max(), {}};  // Should not happen
+                return {std::numeric_limits<double>::max(), {}};
             }
             curr_idx = dp[i][curr_idx].parent_idx;
         }
 
-        // Reverse since we backtracked
+        // Reverse since we are going backwards
         std::reverse(path_curves.begin(), path_curves.end());
 
         return {best_cost, path_curves};
     };
 
-    /* ----------------------------------------------------
-       Initial solve with full angle range
-    ---------------------------------------------------- */
+    // Solve with full angle range
     std::vector<std::vector<double>> headings(N);
 
     headings[0] = { std::get<2>(start) };
     headings[N - 1] = { std::get<2>(finish) };
 
     for (int i = 1; i < N - 1; ++i) {
-        for (int k = 0; k < angle_subdivision; ++k)
+        for (int k = 0; k < angle_subdivision; ++k) {
             headings[i].push_back(k * dtheta);
+        }
     }
 
     auto [opt_len, best_curves] = solve_dp_inner(headings);
@@ -402,11 +400,9 @@ dubins::multipoint_path_without_intersections(
     if (best_curves.empty())
         return {};
 
-    /* ----------------------------------------------------
-       Refinement rounds
-    ---------------------------------------------------- */
+    // Refinement rounds
     for (int r = 0; r < refine_iterations; ++r) {
-        // Extract current best angles from the curves
+        // Extract best angles from the curves
         std::vector<double> opt_angles(N);
         opt_angles[0] = std::get<2>(start);
         opt_angles[N - 1] = std::get<2>(finish);
@@ -416,16 +412,16 @@ dubins::multipoint_path_without_intersections(
             opt_angles[i + 1] = std::get<2>(best_curves[i].a3.finish);
         }
 
-        // Reset headings and resample around optimal angles
+        // Resample around optimal angles
         headings.assign(N, std::vector<double>());
         
         headings[0] = { std::get<2>(start) };
         headings[N - 1] = { std::get<2>(finish) };
 
-        // Sample around each optimal angle with range π
+        // Sample around each optimal angle with range pi
+        double range = M_PI;
         for (int i = 1; i < N - 1; ++i) {
             double center = opt_angles[i];
-            double range = M_PI;
             
             for (int k = 0; k < angle_subdivision; ++k) {
                 double angle = center - range/2.0 + k * range / angle_subdivision;
@@ -434,7 +430,7 @@ dubins::multipoint_path_without_intersections(
             }
         }
 
-        // Solve DP with refined angles
+        // Solve with refined angles
         auto [new_len, new_curves] = solve_dp_inner(headings);
         
         if (new_curves.empty())
@@ -445,7 +441,6 @@ dubins::multipoint_path_without_intersections(
             opt_len = new_len;
             best_curves = std::move(new_curves);
         } else {
-            // No improvement, stop refining
             break;
         }
     }
