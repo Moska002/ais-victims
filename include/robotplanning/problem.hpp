@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ais-victims/roadmap.hpp>
+#include <robotplanning/roadmap.hpp>
 
 #include <ros/ros.h>
 

@@ -1,8 +1,8 @@
 #pragma once
 
-#include <ais-victims/roadmap.hpp>
-#include <ais-victims/dubins.hpp>
-#include <ais-victims/problem.hpp>
+#include <robotplanning/roadmap.hpp>
+#include <robotplanning/dubins.hpp>
+#include <robotplanning/problem.hpp>
 
 #include <clipper2/clipper.h>
 #include <opencv2/opencv.hpp>

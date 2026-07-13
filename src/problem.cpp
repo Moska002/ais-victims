@@ -1,7 +1,7 @@
-#include <ais-victims/problem.hpp>
-#include <ais-victims/dubins.hpp>
-#include <ais-victims/collisions.hpp>
-#include <ais-victims/utils.hpp>
+#include <robotplanning/problem.hpp>
+#include <robotplanning/dubins.hpp>
+#include <robotplanning/collisions.hpp>
+#include <robotplanning/utils.hpp>
 
 #include <std_msgs/Int32.h> 
 #include <nav_msgs/Odometry.h>

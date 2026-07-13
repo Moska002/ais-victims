@@ -9,15 +9,15 @@
 #include <nav_msgs/Path.h>
 #include <loco_planning/Reference.h>
 
-#include <ais-victims/problem.hpp>
-#include <ais-victims/draw.hpp>
-#include <ais-victims/dubins.hpp>
-#include <ais-victims/utils.hpp>
+#include <robotplanning/problem.hpp>
+#include <robotplanning/draw.hpp>
+#include <robotplanning/dubins.hpp>
+#include <robotplanning/utils.hpp>
 
-#include <ais-victims/collisions.hpp>
-#include <ais-victims/roadmap.hpp>
-#include <ais-victims/prm.hpp>
-#include <ais-victims/voronoi.hpp>
+#include <robotplanning/collisions.hpp>
+#include <robotplanning/roadmap.hpp>
+#include <robotplanning/prm.hpp>
+#include <robotplanning/voronoi.hpp>
 
 nav_msgs::Path buildRVizPath(
     const std::vector<dubins::DubinsCurve>& path, double v_max, double dt
