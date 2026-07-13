@@ -1,6 +1,6 @@
 
-#include <ais-victims/dubins.hpp>
-#include <ais-victims/collisions.hpp>
+#include <robotplanning/dubins.hpp>
+#include <robotplanning/collisions.hpp>
 
 #include <cmath>
 #include <optional>

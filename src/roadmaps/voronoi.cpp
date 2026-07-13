@@ -1,5 +1,5 @@
-#include <ais-victims/voronoi.hpp>
-#include <ais-victims/collisions.hpp>
+#include <robotplanning/voronoi.hpp>
+#include <robotplanning/collisions.hpp>
 
 #include <cmath>
 #include <limits>

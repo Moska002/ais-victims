@@ -1,8 +1,8 @@
-#include <ais-victims/prm.hpp>
+#include <robotplanning/prm.hpp>
 
 #include <unordered_map>
 
-#include <ais-victims/collisions.hpp>
+#include <robotplanning/collisions.hpp>
 
 void
 PRM::create(const clipper::PathD& boundaries, const clipper::PathsD& obstacles) {

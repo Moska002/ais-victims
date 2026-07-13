@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.0.2)
-project(ais-victims)
+project(robotplanning)
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 set(CMAKE_INSTALL_RPATH "/usr/lib/x86_64-linux-gnu")
 add_compile_options(-std=c++17)
